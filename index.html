@@ -1,0 +1,4489 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EdgeForge AI v2 - Software Prototype</title>
+  <meta name="description" content="Offline-capable software prototype of the EdgeForge AI v2 conveyor inspection system, combining reference-based vision defect detection, simulated Machine DNA sensor drift, exposure windows, risk scoring, and a SHA-256 tamper-evident evidence log." />
+  <meta property="og:title" content="EdgeForge AI v2 - Software Prototype" />
+  <meta property="og:description" content="Offline-capable software prototype of the EdgeForge AI v2 conveyor inspection system." />
+  <meta property="og:type" content="website" />
+  <style>
+    /* =====================================================================
+       EdgeForge AI v2 - Software Prototype
+       Single-file offline industrial inspection & telemetry console
+       ===================================================================== */
+    :root {
+      --bg-canvas: #f8fafc;
+      --bg-surface: #ffffff;
+      --bg-subtle: #f1f5f9;
+      --bg-elevated: #ffffff;
+      --border-hairline: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --text-primary: #0f172a;
+      --text-secondary: #475569;
+      --text-muted: #64748b;
+      --accent: #2563eb;
+      --accent-hover: #1d4ed8;
+      --accent-soft: rgba(37, 99, 235, 0.08);
+      --ok: #16a34a;
+      --ok-soft: rgba(22, 163, 74, 0.10);
+      --warn: #d97706;
+      --warn-soft: rgba(217, 119, 6, 0.12);
+      --danger: #dc2626;
+      --danger-soft: rgba(220, 38, 38, 0.10);
+      --info: #0284c7;
+      --info-soft: rgba(2, 132, 199, 0.10);
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+      --radius: 10px;
+      --radius-sm: 6px;
+      --font-sans: 'Plus Jakarta Sans', 'Avenir Next', 'Segoe UI', system-ui, -apple-system, sans-serif;
+      --font-mono: 'JetBrains Mono', 'IBM Plex Mono', 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace;
+    }
+
+    html.dark {
+      --bg-canvas: #0b0f17;
+      --bg-surface: #111827;
+      --bg-subtle: #182235;
+      --bg-elevated: #162033;
+      --border-hairline: #1f2937;
+      --border-strong: #334155;
+      --text-primary: #f1f5f9;
+      --text-secondary: #cbd5e1;
+      --text-muted: #94a3b8;
+      --accent: #3b82f6;
+      --accent-hover: #60a5fa;
+      --accent-soft: rgba(59, 130, 246, 0.14);
+      --ok: #22c55e;
+      --ok-soft: rgba(34, 197, 94, 0.14);
+      --warn: #f59e0b;
+      --warn-soft: rgba(245, 158, 11, 0.15);
+      --danger: #ef4444;
+      --danger-soft: rgba(239, 68, 68, 0.15);
+      --info: #38bdf8;
+      --info-soft: rgba(56, 189, 248, 0.14);
+      --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.35);
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg-canvas);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .mono, .tabular {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+    .tabular-sans {
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Header (3-zone top bar) */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border-hairline);
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+      flex-wrap: wrap;
+    }
+    .brand-title {
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+      margin: 0;
+    }
+    .topbar-status {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    /* Status chips (strictly semantic: state machine & chain integrity) */
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      font-family: var(--font-mono);
+      white-space: nowrap;
+      border: 1px solid transparent;
+    }
+    .chip-neutral { background: var(--bg-subtle); color: var(--text-secondary); border-color: var(--border-hairline); }
+    .chip-ok { background: var(--ok-soft); color: var(--ok); border-color: rgba(22, 163, 74, 0.25); }
+    .chip-warn { background: var(--warn-soft); color: var(--warn); border-color: rgba(217, 119, 6, 0.28); }
+    .chip-danger { background: var(--danger-soft); color: var(--danger); border-color: rgba(220, 38, 38, 0.28); }
+    .chip-info { background: var(--info-soft); color: var(--info); border-color: rgba(2, 132, 199, 0.28); }
+
+    /* Permanent prototype notice banner */
+    .proto-banner {
+      background: var(--bg-subtle);
+      border-bottom: 1px solid var(--border-hairline);
+      padding: 7px 24px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    /* Main Workspace Container */
+    .container {
+      max-width: 1520px;
+      margin: 0 auto;
+      padding: 18px 24px 40px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* Cards / Panels (single-elevation flat hairline surfaces) */
+    .panel {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      box-shadow: var(--shadow-sm);
+    }
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+    .panel-title {
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      margin: 0;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .panel-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    /* Tooltip icon */
+    .help-tip {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 17px;
+      height: 17px;
+      border-radius: 50%;
+      border: 1px solid var(--border-strong);
+      color: var(--text-muted);
+      font-size: 11px;
+      font-weight: 600;
+      cursor: help;
+      position: relative;
+      flex-shrink: 0;
+    }
+    .help-tip:hover::after, .help-tip:focus::after {
+      content: attr(data-tip);
+      position: absolute;
+      left: 50%;
+      bottom: calc(100% + 8px);
+      transform: translateX(-50%);
+      width: 260px;
+      padding: 8px 10px;
+      background: var(--text-primary);
+      color: var(--bg-canvas);
+      font-family: var(--font-sans);
+      font-size: 11.5px;
+      font-weight: 400;
+      line-height: 1.4;
+      border-radius: 6px;
+      z-index: 60;
+      pointer-events: none;
+      white-space: normal;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+    }
+
+    /* Buttons & Controls */
+    button, select, input[type="text"], input[type="number"] {
+      font-family: inherit;
+      font-size: 12.5px;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 7px 13px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 140ms ease, border-color 140ms ease, transform 120ms ease;
+    }
+    .btn:hover:not(:disabled) {
+      background: var(--bg-subtle);
+    }
+    .btn:active:not(:disabled) {
+      transform: translateY(1px);
+    }
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    .btn:focus-visible, select:focus-visible, input:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+    .btn-primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
+    }
+    .btn-ok {
+      background: var(--ok);
+      border-color: var(--ok);
+      color: #ffffff;
+    }
+    .btn-ok:hover:not(:disabled) {
+      filter: brightness(0.92);
+      background: var(--ok);
+    }
+    .btn-warn {
+      background: var(--warn-soft);
+      border-color: rgba(217, 119, 6, 0.4);
+      color: var(--warn);
+    }
+    .btn-danger {
+      background: var(--danger);
+      border-color: var(--danger);
+      color: #ffffff;
+    }
+    .btn-danger:hover:not(:disabled) {
+      filter: brightness(0.92);
+      background: var(--danger);
+    }
+    .btn-danger-outline {
+      background: var(--danger-soft);
+      border-color: rgba(220, 38, 38, 0.35);
+      color: var(--danger);
+    }
+    .btn-sm {
+      padding: 5px 10px;
+      font-size: 12px;
+    }
+
+    /* Hold 3s Restart Button with progress fill */
+    .hold-btn {
+      position: relative;
+      overflow: hidden;
+    }
+    .hold-progress {
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      width: 0%;
+      background: rgba(255, 255, 255, 0.28);
+      pointer-events: none;
+      transition: width 40ms linear;
+    }
+
+    select, input[type="text"] {
+      padding: 6px 10px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--bg-surface);
+      color: var(--text-primary);
+    }
+
+    /* State Machine Tracker Strip */
+    .state-strip {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .state-steps {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 2px;
+    }
+    .state-node {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 11px;
+      border-radius: 6px;
+      font-size: 11.5px;
+      font-family: var(--font-mono);
+      font-weight: 600;
+      border: 1px solid var(--border-hairline);
+      background: var(--bg-subtle);
+      color: var(--text-muted);
+      white-space: nowrap;
+      transition: background 180ms ease, color 180ms ease, border-color 180ms ease;
+    }
+    .state-node.active-normal {
+      background: var(--ok-soft);
+      border-color: var(--ok);
+      color: var(--ok);
+    }
+    .state-node.active-info {
+      background: var(--info-soft);
+      border-color: var(--info);
+      color: var(--info);
+    }
+    .state-node.active-warn {
+      background: var(--warn-soft);
+      border-color: var(--warn);
+      color: var(--warn);
+    }
+    .state-node.active-danger {
+      background: var(--danger-soft);
+      border-color: var(--danger);
+      color: var(--danger);
+    }
+    .state-arrow {
+      color: var(--text-muted);
+      font-size: 12px;
+      user-select: none;
+    }
+    .machine-controls-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding-top: 10px;
+      border-top: 1px solid var(--border-hairline);
+    }
+    .fault-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .slider-inline {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    /* Main 2-column Dashboard Grid */
+    .workspace-grid {
+      display: grid;
+      grid-template-columns: 420px minmax(0, 1fr);
+      gap: 16px;
+      align-items: start;
+    }
+    @media (max-width: 1140px) {
+      .workspace-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+    .left-col, .right-col {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      min-width: 0;
+    }
+
+    /* Reference Library */
+    .ref-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .ref-item {
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-sm);
+      padding: 6px;
+      background: var(--bg-subtle);
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .ref-item.loaded {
+      border-color: rgba(22, 163, 74, 0.4);
+      background: var(--bg-surface);
+    }
+    .ref-thumb-box {
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      border-radius: 4px;
+      background: var(--bg-canvas);
+      border: 1px dashed var(--border-strong);
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      color: var(--text-muted);
+      cursor: pointer;
+    }
+    .ref-item.loaded .ref-thumb-box {
+      border-style: solid;
+      border-color: var(--border-hairline);
+    }
+    .ref-thumb-box img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .ref-name {
+      font-size: 11.5px;
+      font-weight: 600;
+      font-family: var(--font-mono);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .ref-status {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+    .ref-item.loaded .ref-status {
+      color: var(--ok);
+      font-weight: 600;
+    }
+
+    /* Dropzone & Camera */
+    .dropzone {
+      border: 1.5px dashed var(--border-strong);
+      border-radius: var(--radius);
+      padding: 18px 14px;
+      text-align: center;
+      background: var(--bg-subtle);
+      cursor: pointer;
+      transition: border-color 150ms ease, background 150ms ease;
+    }
+    .dropzone.drag-over {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+    .dropzone-title {
+      font-weight: 600;
+      font-size: 13.5px;
+      margin-bottom: 4px;
+    }
+    .dropzone-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+    .camera-stage {
+      position: relative;
+      margin-top: 10px;
+      border-radius: var(--radius-sm);
+      overflow: hidden;
+      border: 1px solid var(--border-hairline);
+      background: #000;
+      aspect-ratio: 4 / 3;
+      display: none;
+    }
+    .camera-stage.active {
+      display: block;
+    }
+    .camera-stage video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .ring-flash {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      border: 16px solid rgba(255, 255, 255, 0.95);
+      box-shadow: inset 0 0 60px rgba(255, 255, 255, 0.9), 0 0 40px rgba(255, 255, 255, 0.9);
+    }
+    .ring-flash.flash {
+      animation: ringFlash 380ms ease-out;
+    }
+    @keyframes ringFlash {
+      0% { opacity: 1; }
+      100% { opacity: 0; }
+    }
+
+    /* Progress bar */
+    .progress-wrap {
+      margin-top: 10px;
+      display: none;
+    }
+    .progress-wrap.active {
+      display: block;
+    }
+    .progress-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      margin-bottom: 4px;
+    }
+    .progress-track {
+      height: 7px;
+      border-radius: 99px;
+      background: var(--bg-subtle);
+      overflow: hidden;
+      border: 1px solid var(--border-hairline);
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--accent);
+      transition: width 80ms linear;
+    }
+
+    /* Sliders */
+    .settings-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 8px;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border-hairline);
+    }
+    .slider-row {
+      display: grid;
+      grid-template-columns: 110px 1fr 48px;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+    }
+    .slider-row input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+    }
+
+    /* Result Card Canvas & Details */
+    .result-hero-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+      gap: 16px;
+      align-items: start;
+    }
+    @media (max-width: 860px) {
+      .result-hero-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+    .view-tabs {
+      display: inline-flex;
+      gap: 3px;
+      padding: 3px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-sm);
+    }
+    .view-tab {
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      padding: 4px 9px;
+      border-radius: 4px;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .view-tab.active {
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      box-shadow: var(--shadow-sm);
+    }
+    .verdict-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid transparent;
+      margin-bottom: 10px;
+    }
+    .verdict-pass {
+      background: var(--ok-soft);
+      border-color: rgba(22, 163, 74, 0.30);
+      color: var(--ok);
+    }
+    .verdict-quarantine {
+      background: var(--danger-soft);
+      border-color: rgba(220, 38, 38, 0.32);
+      color: var(--danger);
+    }
+    .promote-ref-bar {
+      margin-top: 10px;
+      padding: 9px 11px;
+      border-radius: var(--radius-sm);
+      background: var(--info-soft);
+      border: 1px solid rgba(2, 132, 199, 0.28);
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-size: 12px;
+    }
+    .promote-ref-bar.visible {
+      display: flex;
+    }
+    .result-canvas-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-sm);
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .result-canvas-wrap canvas {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+    .result-kv {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px 14px;
+      margin-top: 4px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border-hairline);
+    }
+    .kv-label {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+    .kv-val {
+      font-size: 13.5px;
+      font-weight: 600;
+      margin-top: 1px;
+    }
+    .reason-box {
+      margin-top: 10px;
+      padding: 9px 11px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-hairline);
+      font-size: 12.5px;
+    }
+
+    /* Empty State */
+    .empty-state {
+      padding: 26px 16px;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 13px;
+      border: 1px dashed var(--border-hairline);
+      border-radius: var(--radius-sm);
+      background: var(--bg-subtle);
+    }
+
+    /* KPI Grid */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 12px;
+    }
+    @media (max-width: 1360px) {
+      .kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+    @media (max-width: 680px) {
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    .kpi-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius);
+      padding: 13px 14px;
+      box-shadow: var(--shadow-sm);
+    }
+    .kpi-label {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+    .kpi-value {
+      font-size: 23px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      margin-top: 4px;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+    .kpi-foot {
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      margin-top: 2px;
+    }
+
+    /* Machine DNA 4-Channel Grid */
+    .dna-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+    }
+    @media (max-width: 1240px) {
+      .dna-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 640px) {
+      .dna-grid { grid-template-columns: 1fr; }
+    }
+    .dna-channel {
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-sm);
+      padding: 11px 12px;
+      background: var(--bg-subtle);
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .dna-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .dna-reading {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+    }
+    .dna-num {
+      font-size: 19px;
+      font-weight: 700;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+    .dna-spark {
+      width: 100%;
+      height: 36px;
+      display: block;
+    }
+    .zbar-wrap {
+      position: relative;
+      height: 8px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: 4px;
+      overflow: hidden;
+    }
+    .zbar-fill {
+      height: 100%;
+      width: 0%;
+      transition: width 160ms ease, background 160ms ease;
+    }
+    .zbar-mark {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 1.5px;
+      background: var(--text-muted);
+      opacity: 0.7;
+    }
+    .dna-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+    }
+
+    /* Charts Row */
+    .charts-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+    @media (max-width: 960px) {
+      .charts-grid { grid-template-columns: 1fr; }
+    }
+    .chart-svg {
+      width: 100%;
+      height: 210px;
+      display: block;
+    }
+
+    /* Pass & Quarantine Bins */
+    .bins-grid {
+      display: grid;
+      grid-template-columns: 220px minmax(0, 1fr);
+      gap: 14px;
+      align-items: start;
+    }
+    @media (max-width: 760px) {
+      .bins-grid { grid-template-columns: 1fr; }
+    }
+    .bin-counters {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .bin-box {
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-hairline);
+      background: var(--bg-subtle);
+    }
+    .q-thumbs {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding-bottom: 4px;
+    }
+    .q-thumb-card {
+      flex: 0 0 108px;
+      border: 1px solid rgba(220, 38, 38, 0.35);
+      border-radius: var(--radius-sm);
+      overflow: hidden;
+      background: var(--bg-subtle);
+      cursor: pointer;
+      transition: transform 140ms ease;
+    }
+    .q-thumb-card:hover { transform: translateY(-2px); }
+    .q-thumb-card img {
+      width: 100%;
+      height: 76px;
+      object-fit: cover;
+      display: block;
+    }
+    .q-thumb-cap {
+      padding: 4px 6px;
+      font-size: 10.5px;
+      font-family: var(--font-mono);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Tables */
+    .table-wrap {
+      overflow-x: auto;
+      max-height: 360px;
+      overflow-y: auto;
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-sm);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+    }
+    th {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      background: var(--bg-subtle);
+      color: var(--text-secondary);
+      text-align: left;
+      font-weight: 600;
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border-hairline);
+      white-space: nowrap;
+    }
+    td {
+      padding: 7px 10px;
+      border-bottom: 1px solid var(--border-hairline);
+      white-space: nowrap;
+      vertical-align: middle;
+    }
+    tbody tr {
+      cursor: pointer;
+      transition: background 110ms ease;
+    }
+    tbody tr:hover {
+      background: var(--bg-subtle);
+    }
+    .num-col { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+
+    /* Accuracy / Confusion Matrix */
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    @media (max-width: 1100px) {
+      .metrics-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+    .metric-cell {
+      padding: 10px;
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-sm);
+      background: var(--bg-subtle);
+    }
+    .cm-layout {
+      display: grid;
+      grid-template-columns: 320px minmax(0, 1fr);
+      gap: 16px;
+      align-items: start;
+    }
+    @media (max-width: 960px) {
+      .cm-layout { grid-template-columns: 1fr; }
+    }
+    .cm-table {
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-sm);
+      overflow: hidden;
+    }
+    .cm-table td, .cm-table th {
+      text-align: center;
+      padding: 10px 8px;
+    }
+    .cm-good { background: var(--ok-soft); color: var(--ok); font-weight: 700; }
+    .cm-bad { background: var(--danger-soft); color: var(--danger); font-weight: 700; }
+
+    /* Evidence Chain & Timeline */
+    .bottom-grid {
+      display: grid;
+      grid-template-columns: 360px minmax(0, 1fr);
+      gap: 16px;
+    }
+    @media (max-width: 1100px) {
+      .bottom-grid { grid-template-columns: 1fr; }
+    }
+    .timeline-list {
+      max-height: 290px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .timeline-item {
+      padding: 8px 10px;
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-sm);
+      background: var(--bg-subtle);
+      font-size: 12px;
+    }
+    .chain-blocks {
+      display: flex;
+      gap: 10px;
+      overflow-x: auto;
+      padding: 4px 2px 8px;
+    }
+    .chain-block {
+      flex: 0 0 210px;
+      padding: 10px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-hairline);
+      background: var(--bg-subtle);
+      font-size: 11.5px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .chain-block.broken {
+      border-color: var(--danger);
+      background: var(--danger-soft);
+    }
+    .chain-link-arrow {
+      align-self: center;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+      font-size: 13px;
+      flex-shrink: 0;
+    }
+
+    /* Modal / Detail Drawer */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.58);
+      z-index: 80;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .modal-backdrop.open {
+      display: flex;
+    }
+    .modal-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius);
+      max-width: 780px;
+      width: 100%;
+      max-height: 90vh;
+      overflow-y: auto;
+      padding: 20px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+    }
+    .modal-body-grid {
+      display: grid;
+      grid-template-columns: 220px minmax(0, 1fr);
+      gap: 16px;
+      align-items: start;
+    }
+    @media (max-width: 640px) {
+      .modal-body-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    /* Hardware Mapping Table */
+    .hw-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+      gap: 10px;
+    }
+    .hw-item {
+      padding: 10px 12px;
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-sm);
+      background: var(--bg-subtle);
+      font-size: 12px;
+    }
+
+    /* Print Report Styles */
+    @media print {
+      .no-print, .topbar-actions, .machine-controls-bar, .dropzone, .camera-stage, .settings-grid {
+        display: none !important;
+      }
+      .topbar { position: static; }
+      body { background: #fff; color: #000; }
+      .panel, .kpi-card { break-inside: avoid; box-shadow: none; border-color: #ccc; }
+      .workspace-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <!-- Header -->
+  <header class="topbar">
+    <h1 class="brand-title">EdgeForge AI v2 - Software Prototype</h1>
+    <div class="topbar-status">
+      <span id="stateChip" class="chip chip-neutral">STATE: LOCKED</span>
+      <span id="chainChip" class="chip chip-neutral">CHAIN: EMPTY</span>
+      <span id="clockDisplay" class="mono" style="font-size:12.5px; color:var(--text-secondary);">--:--:--</span>
+    </div>
+    <div class="topbar-actions">
+      <button id="btnToggleHwMap" class="btn btn-sm">How it maps</button>
+      <button id="btnTheme" class="btn btn-sm" aria-label="Toggle light and dark theme">Dark mode</button>
+    </div>
+  </header>
+
+  <!-- Permanent Banner -->
+  <div class="proto-banner">
+    <span>Software prototype of the EdgeForge AI v2 hardware. Machine sensor values are simulated; the photo analysis runs on the photos you provide.</span>
+    <span id="headerSummaryMeta" class="mono" style="color:var(--text-muted);">0 references · 0 units · 0 labels</span>
+  </div>
+
+  <main class="container">
+    <!-- Hardware Mapping Panel (collapsible) -->
+    <section id="hwMapPanel" class="panel" style="display:none;">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">How This Software Prototype Maps to Hardware</h2>
+          <span class="panel-sub">Every module mirrors the Raspberry Pi 5 + Hailo-8L conveyor line architecture</span>
+        </div>
+        <button id="btnCloseHwMap" class="btn btn-sm">Close</button>
+      </div>
+      <div class="hw-grid">
+        <div class="hw-item"><strong>Raspberry Pi 5 + Hailo-8L AI Kit</strong><br/><span style="color:var(--text-secondary);">Runs in your browser via Canvas pixel processing, alignment, and state-machine controller.</span></div>
+        <div class="hw-item"><strong>12 MP Camera + Ring Light</strong><br/><span style="color:var(--text-secondary);">Webcam Capture (with ring-light flash) or multi-file drag-and-drop photo batch upload.</span></div>
+        <div class="hw-item"><strong>ADXL345 · DS18B20 · ACS712+ADS1115 · INMP441</strong><br/><span style="color:var(--text-secondary);">Simulated 4-channel Machine DNA telemetry sampled once per inspected unit.</span></div>
+        <div class="hw-item"><strong>IR Break-Beam &amp; L298N 12 V Belt</strong><br/><span style="color:var(--text-secondary);">Triggered per uploaded/captured photo; START engages belt, E-stop halts immediately.</span></div>
+        <div class="hw-item"><strong>Servo Gate + Pass / Quarantine Bins</strong><br/><span style="color:var(--text-secondary);">Risk + defect decision routes each part to Pass or Quarantine bin counters.</span></div>
+        <div class="hw-item"><strong>START (Hold 3 s) · DS3231 RTC · SSD Log</strong><br/><span style="color:var(--text-secondary);">3-second supervisor restart approval and SHA-256 hash-linked offline evidence chain.</span></div>
+      </div>
+    </section>
+
+    <!-- State Machine Tracker & Machine Controls -->
+    <section class="panel state-strip">
+      <div class="panel-header" style="margin-bottom:4px;">
+        <h2 class="panel-title">
+          Line State Machine &amp; Fault Simulation
+          <span class="help-tip" tabindex="0" data-tip="Tracks conveyor safety states: LOCKED -> LEARNING (first 10 units) -> RUNNING -> FAULT -> RECOVERY (8 clean units) -> AWAIT_SUPERVISOR (hold 3s) -> TRIAL (10 clean units) -> RUNNING.">?</span>
+        </h2>
+        <span id="stateDetailText" class="panel-sub mono">Waiting for START or first photo</span>
+      </div>
+
+      <div class="state-steps" id="stateTracker">
+        <div class="state-node active-info" data-state="LOCKED">LOCKED</div>
+        <span class="state-arrow">&rarr;</span>
+        <div class="state-node" data-state="LEARNING">LEARNING (0/10)</div>
+        <span class="state-arrow">&rarr;</span>
+        <div class="state-node" data-state="RUNNING">RUNNING</div>
+        <span class="state-arrow">&rarr;</span>
+        <div class="state-node" data-state="FAULT">FAULT</div>
+        <span class="state-arrow">&rarr;</span>
+        <div class="state-node" data-state="RECOVERY">RECOVERY (0/8)</div>
+        <span class="state-arrow">&rarr;</span>
+        <div class="state-node" data-state="AWAIT_SUPERVISOR">AWAIT_SUPERVISOR</div>
+        <span class="state-arrow">&rarr;</span>
+        <div class="state-node" data-state="TRIAL">TRIAL (0/10)</div>
+      </div>
+
+      <div class="machine-controls-bar">
+        <div class="fault-group">
+          <button id="btnStartLine" class="btn btn-ok btn-sm">START</button>
+          <button id="btnHoldApprove" class="btn btn-primary btn-sm hold-btn" disabled>
+            <span id="holdProgress" class="hold-progress"></span>
+            <span id="holdLabel" style="position:relative; z-index:1;">Hold 3 s to approve restart</span>
+          </button>
+          <button id="btnEstop" class="btn btn-danger btn-sm">E-Stop</button>
+        </div>
+
+        <div class="fault-group">
+          <span style="font-size:12px; color:var(--text-muted); font-weight:600;">Inject Fault (next photo):</span>
+          <button class="btn btn-sm fault-btn" data-fault="loose_mount">Loose mount</button>
+          <button class="btn btn-sm fault-btn" data-fault="overload">Overload</button>
+          <button class="btn btn-sm fault-btn" data-fault="overheat">Overheat</button>
+          <button class="btn btn-sm fault-btn" data-fault="bearing_noise">Bearing noise</button>
+          <button class="btn btn-sm fault-btn" data-fault="combined">Combined fault</button>
+          <button id="btnClearFault" class="btn btn-sm">Clear fault</button>
+        </div>
+
+        <div class="slider-inline">
+          <label for="conditionSlider"><strong>Machine condition</strong></label>
+          <input id="conditionSlider" type="range" min="0" max="100" value="0" style="width:120px;" />
+          <span id="conditionVal" class="mono" style="min-width:66px;">0 (Normal)</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main 2-Column Dashboard -->
+    <div class="workspace-grid">
+      <!-- LEFT COLUMN: Photo Input, Webcam, Settings, Reference Library -->
+      <div class="left-col">
+        <!-- 1. Photo Input, Webcam & Vision Tuning -->
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">
+                Photo Inspection Input
+                <span class="help-tip" tabindex="0" data-tip="Capture via webcam or drag-and-drop product photos (plus optional golden references or labels.csv). Results update immediately after each photo.">?</span>
+              </h2>
+              <span class="panel-sub">Drop product photos, &lt;part&gt;_reference.jpg, or labels.csv</span>
+            </div>
+            <div style="display:flex; gap:6px;">
+              <button id="btnUploadLabels" class="btn btn-sm">Upload labels.csv</button>
+              <input id="inputLabels" type="file" accept=".csv,text/csv" style="display:none;" />
+            </div>
+          </div>
+
+          <div id="dropzone" class="dropzone" tabindex="0">
+            <div class="dropzone-title">Drop automobile part photos here or click to select</div>
+            <div class="dropzone-sub">Works immediately with or without golden references · supports 300–2,000+ files</div>
+            <input id="inputPhotos" type="file" accept="image/*,.csv" multiple style="display:none;" />
+          </div>
+
+          <div style="display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; align-items:center;">
+            <button id="btnStartCam" class="btn btn-sm">Start camera</button>
+            <button id="btnCaptureCam" class="btn btn-primary btn-sm" disabled>Capture</button>
+            <button id="btnStopCam" class="btn btn-sm" disabled>Stop camera</button>
+            <span id="labelsStatus" class="mono" style="font-size:11.5px; color:var(--text-muted); margin-left:auto;">No labels.csv</span>
+          </div>
+
+          <div id="cameraStage" class="camera-stage">
+            <video id="cameraVideo" autoplay playsinline muted></video>
+            <div id="ringFlash" class="ring-flash"></div>
+          </div>
+
+          <div id="progressWrap" class="progress-wrap">
+            <div class="progress-meta">
+              <span id="progressText">Processing...</span>
+              <span id="progressPct" class="mono">0%</span>
+            </div>
+            <div class="progress-track">
+              <div id="progressFill" class="progress-fill"></div>
+            </div>
+          </div>
+
+          <div class="settings-grid">
+            <div class="slider-row">
+              <label for="partOverrideSelect">Part override</label>
+              <select id="partOverrideSelect" style="grid-column: span 2;">
+                <option value="auto">Auto-detect best matching reference</option>
+              </select>
+            </div>
+            <div class="slider-row">
+              <label for="sliderDiff">DIFF_LEVEL</label>
+              <input id="sliderDiff" type="range" min="10" max="100" value="40" />
+              <span id="valDiff" class="mono" style="text-align:right;">40</span>
+            </div>
+            <div class="slider-row">
+              <label for="sliderBlob">MIN_BLOB (px)</label>
+              <input id="sliderBlob" type="range" min="15" max="400" value="80" />
+              <span id="valBlob" class="mono" style="text-align:right;">80</span>
+            </div>
+            <div class="slider-row">
+              <label for="sliderMargin">MARGIN (%)</label>
+              <input id="sliderMargin" type="range" min="0" max="15" step="1" value="4" />
+              <span id="valMargin" class="mono" style="text-align:right;">4%</span>
+            </div>
+            <label style="display:flex; align-items:center; gap:8px; font-size:12.5px; cursor:pointer; margin-top:2px;">
+              <input id="toggleOverlay" type="checkbox" checked />
+              <span>Show difference overlay &amp; largest defect box</span>
+            </label>
+          </div>
+        </section>
+
+        <!-- 2. Reference Library -->
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">
+                Reference Library (Golden Images)
+                <span class="help-tip" tabindex="0" data-tip="Upload one GOOD part photo per part type (e.g. brake_disc_reference.jpg) for exact reference comparison. Without a reference, photos still run single-image surface inspection.">?</span>
+              </h2>
+              <span class="panel-sub">Files named &lt;part&gt;_reference.jpg auto-register</span>
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button id="btnUploadRefs" class="btn btn-primary btn-sm">Upload references</button>
+              <input id="inputRefs" type="file" accept="image/*" multiple style="display:none;" />
+              <input id="inputSingleRef" type="file" accept="image/*" style="display:none;" />
+            </div>
+          </div>
+
+          <div style="display:flex; gap:6px;">
+            <input id="newPartInput" type="text" placeholder="Add part type (e.g. caliper)" style="flex:1;" />
+            <button id="btnAddPart" class="btn btn-sm">Add part</button>
+          </div>
+
+          <div id="refGrid" class="ref-grid"></div>
+        </section>
+      </div>
+
+      <!-- RIGHT COLUMN: KPIs, Latest Inspection Result, Machine DNA, Charts, Bins, Accuracy, Table, Evidence -->
+      <div class="right-col">
+        <!-- KPI Row -->
+        <section id="kpiSection">
+          <div id="kpiEmpty" class="panel empty-state">
+            Waiting for a photo. Capture or upload an automobile part photo to start.
+          </div>
+          <div id="kpiGrid" class="kpi-grid" style="display:none;">
+            <div class="kpi-card">
+              <div class="kpi-label">Units Processed</div>
+              <div id="kpiTotal" class="kpi-value">0</div>
+              <div id="kpiSampling" class="kpi-foot">Sampling: 1 in 10</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Passed</div>
+              <div id="kpiPassed" class="kpi-value" style="color:var(--ok);">0</div>
+              <div id="kpiYield" class="kpi-foot">Yield: 0.0%</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Quarantined</div>
+              <div id="kpiQuarantined" class="kpi-value" style="color:var(--danger);">0</div>
+              <div id="kpiExposedCount" class="kpi-foot">0 exposed</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Defects Found</div>
+              <div id="kpiDefects" class="kpi-value">0</div>
+              <div id="kpiDefectRate" class="kpi-foot">0.0% defect rate</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Exposure Windows</div>
+              <div id="kpiWindows" class="kpi-value">0</div>
+              <div id="kpiWindowStatus" class="kpi-foot">Closed</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Latest Risk</div>
+              <div id="kpiRisk" class="kpi-value">0.000</div>
+              <div id="kpiDrift" class="kpi-foot">Max z: 0.00</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Prominent Latest Inspection Result Card (immediately visible in main stage) -->
+        <section class="panel" id="resultCardPanel">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">
+                Latest Inspection Result
+                <span class="help-tip" tabindex="0" data-tip="Shows the 640x480 inspected product photo, difference overlay, side-by-side reference comparison, defect verdict, Machine DNA risk, and quarantine decision.">?</span>
+              </h2>
+              <span id="resultUnitBadge" class="panel-sub mono">No unit inspected yet</span>
+            </div>
+            <div id="resultViewTabs" class="view-tabs" style="display:none;">
+              <button type="button" class="view-tab active" data-view="annotated">Annotated</button>
+              <button type="button" class="view-tab" data-view="side_by_side">Side-by-Side</button>
+              <button type="button" class="view-tab" data-view="diff_map">Diff Map</button>
+            </div>
+          </div>
+
+          <div id="resultEmpty" class="empty-state">
+            Waiting for a photo. Capture or upload an automobile part photo to start.
+          </div>
+
+          <div id="resultBody" style="display:none;">
+            <div class="result-hero-grid">
+              <div>
+                <div class="result-canvas-wrap">
+                  <canvas id="resultCanvas" width="640" height="480"></canvas>
+                </div>
+                <div id="promoteRefBar" class="promote-ref-bar">
+                  <span>Inspected without a golden reference (local surface check).</span>
+                  <div style="display:flex; gap:6px; align-items:center;">
+                    <select id="promoteRefPart"></select>
+                    <button id="btnPromoteRef" type="button" class="btn btn-primary btn-sm">Use as Golden Reference</button>
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <div id="resVerdictBanner" class="verdict-banner verdict-pass">
+                  <div>
+                    <div id="resBannerHeadline" style="font-size:15px; font-weight:700;">PASS — GOOD PART</div>
+                    <div id="resModeTag" style="font-size:11.5px; opacity:0.9;">Golden Reference Match</div>
+                  </div>
+                  <span id="resDecision" class="chip chip-ok">PASS</span>
+                </div>
+
+                <div class="result-kv">
+                  <div>
+                    <div class="kv-label">Part Type</div>
+                    <div id="resPart" class="kv-val mono">-</div>
+                  </div>
+                  <div>
+                    <div class="kv-label">Vision Verdict</div>
+                    <div id="resVerdict" class="kv-val">-</div>
+                  </div>
+                  <div>
+                    <div class="kv-label">Defect Probability</div>
+                    <div id="resProb" class="kv-val mono">-</div>
+                  </div>
+                  <div>
+                    <div class="kv-label">Likely Defect Type (estimate)</div>
+                    <div id="resDefectType" class="kv-val">-</div>
+                  </div>
+                  <div>
+                    <div class="kv-label">Risk Score</div>
+                    <div id="resRisk" class="kv-val mono">-</div>
+                  </div>
+                  <div>
+                    <div class="kv-label">Changed Area</div>
+                    <div id="resChangedPct" class="kv-val mono">-</div>
+                  </div>
+                  <div>
+                    <div class="kv-label">Unit ID</div>
+                    <div id="resUnitId" class="kv-val mono">-</div>
+                  </div>
+                  <div>
+                    <div class="kv-label">Record Hash</div>
+                    <div id="resHash" class="kv-val mono">-</div>
+                  </div>
+                </div>
+                <div id="resReason" class="reason-box"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Machine DNA Panel -->
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">
+                Machine DNA (4-Channel Health Telemetry)
+                <span class="help-tip" tabindex="0" data-tip="First 10 units learn normal sensor mean &amp; std. z = |x - mean| / std. NORMAL &lt; 2, WARNING &gt;= 3, FAULT &gt;= 5.">?</span>
+              </h2>
+              <span id="dnaSubtext" class="panel-sub">Simulated readings sampled once per processed photo</span>
+            </div>
+            <span id="dnaMaxZLabel" class="mono" style="font-size:12px; color:var(--text-muted);"></span>
+          </div>
+
+          <div id="dnaEmpty" class="empty-state">
+            Waiting for a photo. Capture or upload an automobile part photo to start.
+          </div>
+          <div id="dnaGrid" class="dna-grid" style="display:none;"></div>
+        </section>
+
+        <!-- Drift & Risk SVG Charts -->
+        <section class="charts-grid">
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">
+                  Machine Drift per Unit (max z)
+                  <span class="help-tip" tabindex="0" data-tip="Tracks peak z-score across the 4 sensors. Amber band at z=3 (WARNING), Red band at z=5 (FAULT), shaded regions mark exposed units.">?</span>
+                </h2>
+                <span class="panel-sub">Amber >= 3.0 WARNING · Red >= 5.0 FAULT · Shaded = Exposed</span>
+              </div>
+            </div>
+            <div id="driftChartEmpty" class="empty-state">Waiting for a photo. Capture or upload an automobile part photo to start.</div>
+            <svg id="driftChartSvg" class="chart-svg" viewBox="0 0 600 210" style="display:none;" aria-label="Drift score chart"></svg>
+          </div>
+
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">
+                  Risk Score per Unit
+                  <span class="help-tip" tabindex="0" data-tip="risk = 0.6*min(maxZ/5,1) + 0.2*min(unitsInWindow/20,1) + 0.2*defectProb. Exposed units >= 0.45 are quarantined.">?</span>
+                </h2>
+                <span class="panel-sub">Dashed line at 0.45 quarantine threshold</span>
+              </div>
+            </div>
+            <div id="riskChartEmpty" class="empty-state">Waiting for a photo. Capture or upload an automobile part photo to start.</div>
+            <svg id="riskChartSvg" class="chart-svg" viewBox="0 0 600 210" style="display:none;" aria-label="Risk score chart"></svg>
+          </div>
+        </section>
+
+        <!-- Sorting Bins (Pass vs Quarantine + Thumbnails) -->
+        <section class="panel">
+          <div class="panel-header">
+            <h2 class="panel-title">
+              Servo Gate Sorting Bins
+              <span class="help-tip" tabindex="0" data-tip="Models the L298N belt &amp; servo diverter gate routing parts into Pass Bin (0 deg) or Quarantine Bin (60 deg).">?</span>
+            </h2>
+            <span class="panel-sub">Click any quarantined thumbnail to inspect product-to-machine evidence</span>
+          </div>
+          <div id="binsEmpty" class="empty-state">Waiting for a photo. Capture or upload an automobile part photo to start.</div>
+          <div id="binsBody" class="bins-grid" style="display:none;">
+            <div class="bin-counters">
+              <div class="bin-box">
+                <div class="kv-label">Pass Bin (0&deg;)</div>
+                <div id="binPassCount" class="kpi-value" style="color:var(--ok); font-size:22px;">0</div>
+              </div>
+              <div class="bin-box">
+                <div class="kv-label">Quarantine Bin (60&deg;)</div>
+                <div id="binQuarCount" class="kpi-value" style="color:var(--danger); font-size:22px;">0</div>
+              </div>
+            </div>
+            <div style="min-width:0;">
+              <div class="kv-label" style="margin-bottom:6px;">Latest Quarantined Photos</div>
+              <div id="quarantineThumbs" class="q-thumbs">
+                <span style="font-size:12px; color:var(--text-muted);">No quarantined units yet.</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Accuracy & Confusion Matrix (ONLY shown when labels.csv is uploaded) -->
+        <section id="accuracyPanel" class="panel" style="display:none;">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">
+                Ground-Truth Evaluation (labels.csv)
+                <span class="help-tip" tabindex="0" data-tip="Matches uploaded photos by filename against labels.csv to evaluate confusion matrix, precision, recall, F1, false-alarm rate, and per-part accuracy.">?</span>
+              </h2>
+              <span id="accuracySubtitle" class="panel-sub">Matched 0 units</span>
+            </div>
+          </div>
+
+          <div class="metrics-grid" id="accuracyMetricsGrid"></div>
+
+          <div class="cm-layout">
+            <div>
+              <div class="kv-label" style="margin-bottom:6px;">Confusion Matrix (Truth vs Vision Predicted)</div>
+              <table class="cm-table">
+                <thead>
+                  <tr>
+                    <th></th>
+                    <th>Pred GOOD</th>
+                    <th>Pred DEFECT</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th>Truth GOOD</th>
+                    <td id="cmTN" class="cm-good mono">0 (TN)</td>
+                    <td id="cmFP" class="cm-bad mono">0 (FP)</td>
+                  </tr>
+                  <tr>
+                    <th>Truth DEFECT</th>
+                    <td id="cmFN" class="cm-bad mono">0 (FN)</td>
+                    <td id="cmTP" class="cm-good mono">0 (TP)</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div>
+              <div class="kv-label" style="margin-bottom:6px;">Per-Part Accuracy Breakdown</div>
+              <div class="table-wrap" style="max-height:200px;">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Part</th>
+                      <th class="num-col">Total</th>
+                      <th class="num-col">TP</th>
+                      <th class="num-col">TN</th>
+                      <th class="num-col">FP</th>
+                      <th class="num-col">FN</th>
+                      <th class="num-col">Accuracy</th>
+                      <th class="num-col">F1</th>
+                    </tr>
+                  </thead>
+                  <tbody id="perPartBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:14px; margin-top:14px;">
+            <div>
+              <div class="kv-label" style="margin-bottom:6px;">Missed Defects (False Negatives)</div>
+              <div id="missedThumbs" class="q-thumbs"></div>
+            </div>
+            <div>
+              <div class="kv-label" style="margin-bottom:6px;">False Alarms (False Positives)</div>
+              <div id="falseAlarmThumbs" class="q-thumbs"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Units Inspection Table -->
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">
+                Inspected Units Log
+                <span class="help-tip" tabindex="0" data-tip="Click any unit row to inspect its photo thumbnail, sensor snapshot, z-scores, exposure status, and SHA-256 record hash.">?</span>
+              </h2>
+              <span id="tableMeta" class="panel-sub">Showing latest units</span>
+            </div>
+            <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+              <select id="filterUnits">
+                <option value="all">All units</option>
+                <option value="pass">PASS only</option>
+                <option value="quarantine">QUARANTINE only</option>
+                <option value="defect">DEFECT only</option>
+                <option value="exposed">Exposed only</option>
+              </select>
+              <input id="searchUnits" type="text" placeholder="Search ID, file, part..." style="width:170px;" />
+            </div>
+          </div>
+
+          <div id="unitsEmpty" class="empty-state">Waiting for a photo. Capture or upload an automobile part photo to start.</div>
+          <div id="unitsTableWrap" class="table-wrap" style="display:none;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Time</th>
+                  <th>Unit ID</th>
+                  <th>Part</th>
+                  <th>Verdict</th>
+                  <th class="num-col">Risk</th>
+                  <th>Decision</th>
+                  <th>Exposed</th>
+                </tr>
+              </thead>
+              <tbody id="unitsTbody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Event Timeline & Tamper-Evident Evidence Chain -->
+        <section class="bottom-grid">
+          <div class="panel">
+            <div class="panel-header">
+              <h2 class="panel-title">
+                Event Timeline
+                <span class="help-tip" tabindex="0" data-tip="Chronological log of machine starts, baseline learning, drift warnings, exposure windows, faults, and supervisor restarts.">?</span>
+              </h2>
+            </div>
+            <div id="timelineEmpty" class="empty-state">Waiting for a photo. Capture or upload an automobile part photo to start.</div>
+            <div id="timelineList" class="timeline-list" style="display:none;"></div>
+          </div>
+
+          <div class="panel" style="min-width:0;">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">
+                  Tamper-Evident SHA-256 Evidence Chain
+                  <span class="help-tip" tabindex="0" data-tip="Each unit and state transition hashes its payload with the previous record hash via Web Crypto SHA-256. Tampering breaks downstream links.">?</span>
+                </h2>
+                <span id="chainSummary" class="panel-sub">0 blocks recorded</span>
+              </div>
+              <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                <button id="btnVerifyChain" class="btn btn-sm">Verify chain</button>
+                <button id="btnTamperChain" class="btn btn-danger-outline btn-sm">Tamper with one record</button>
+                <button id="btnRepairChain" class="btn btn-sm">Repair demo</button>
+              </div>
+            </div>
+            <div id="chainEmpty" class="empty-state">Waiting for a photo. Capture or upload an automobile part photo to start.</div>
+            <div id="chainBlocks" class="chain-blocks" style="display:none;"></div>
+          </div>
+        </section>
+
+        <!-- Export & Session Actions -->
+        <section class="panel no-print" style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+          <div style="font-size:12.5px; color:var(--text-secondary);">
+            Export offline audit artifacts or print summary report (all processing runs locally in your browser).
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button id="btnExportCsv" class="btn btn-sm" disabled>Export units CSV</button>
+            <button id="btnExportJson" class="btn btn-sm" disabled>Export evidence JSON</button>
+            <button id="btnPrintReport" class="btn btn-sm" disabled>Print report</button>
+            <button id="btnResetAll" class="btn btn-danger-outline btn-sm">Reset session</button>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <!-- Product-to-Machine Evidence Detail Modal -->
+  <div id="unitModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-card">
+      <div class="panel-header">
+        <div>
+          <h2 id="modalTitle" class="panel-title">Unit Evidence Detail</h2>
+          <span id="modalSubtitle" class="panel-sub mono"></span>
+        </div>
+        <button id="btnCloseModal" class="btn btn-sm">Close</button>
+      </div>
+      <div id="modalContent"></div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      /* =====================================================================
+         1. SETTINGS OBJECT (all thresholds, weights, baselines, window sizes)
+         ===================================================================== */
+      const SETTINGS = {
+        // Vision check (mirrors Appendix A: vision_check.py)
+        IMAGE_WIDTH: 640,
+        IMAGE_HEIGHT: 480,
+        DIFF_LEVEL: 40,
+        MIN_BLOB: 80,
+        MARGIN: 0.04,
+        ALIGN_MAX_SHIFT_PX: 14,
+        ALIGN_MAX_ANGLE_DEG: 3,
+
+        // Part catalog
+        DEFAULT_PARTS: ['brake_disc', 'gear', 'gasket', 'wheel_rim', 'ecu_pcb'],
+
+        // Machine DNA & simulated sensors (mirrors Appendix B: edgeforge_lite.py)
+        MACHINE_ID: 'EF-MACHINE-01',
+        BASELINES: {
+          vibration:   { base: 0.05,  noise: 0.006, minStd: 0.01, unit: 'g',  label: 'Vibration (ADXL345)' },
+          temperature: { base: 31.0,  noise: 0.35,  minStd: 0.50, unit: '°C', label: 'Temperature (DS18B20)' },
+          current:     { base: 0.42,  noise: 0.03,  minStd: 0.05, unit: 'A',  label: 'Motor Current (ACS712)' },
+          sound:       { base: -48.0, noise: 0.90,  minStd: 1.50, unit: 'dB', label: 'Acoustic (INMP441)' }
+        },
+        CHANNELS: ['vibration', 'temperature', 'current', 'sound'],
+        LEARN_UNITS: 10,
+        OK_Z: 2.0,
+        WARN_Z: 3.0,
+        FAULT_Z: 5.0,
+        RECOVERY_CLEAN_UNITS: 8,
+        TRIAL_UNITS: 10,
+        HOLD_RESTART_MS: 3000,
+
+        // Exposure window & risk formula
+        LOOKBACK_UNITS: 8,
+        QUARANTINE_RISK: 0.45,
+        EXPOSURE_SATURATION_UNITS: 20,
+        RISK_WEIGHTS: { severity: 0.6, exposure: 0.2, defect: 0.2 },
+
+        // Memory-safe thumbnail & table limits for 300-2000+ file batches
+        THUMB_WIDTH: 128,
+        THUMB_HEIGHT: 96,
+        THUMB_QUALITY: 0.68,
+        TABLE_DISPLAY_LIMIT: 150,
+        CHAIN_DISPLAY_LIMIT: 24
+      };
+
+      /* =====================================================================
+         2. APPLICATION STATE (strictly empty until user provides photos)
+         ===================================================================== */
+      const appState = {
+        parts: [...SETTINGS.DEFAULT_PARTS],
+        references: Object.create(null), // part -> { part, filename, gray640, vec160, mean160, std160, thumbUrl }
+        labelsMap: new Map(),            // lowercase filename/path -> { file, part, label, severity }
+        labelsCount: 0,
+
+        // Machine & State Machine
+        machineState: 'LOCKED',          // LOCKED | LEARNING | RUNNING | FAULT | RECOVERY | AWAIT_SUPERVISOR | TRIAL
+        estopActive: false,
+        activeFaults: new Set(),
+        conditionLevel: 0,               // 0..100
+        learningSamples: { vibration: [], temperature: [], current: [], sound: [] },
+        dnaMean: null,
+        dnaStd: null,
+        recoveryCleanCount: 0,
+        trialRemaining: 0,
+        faultRecoveryTimer: null,
+
+        // Exposure Window
+        exposureWindow: null,            // { id, openedAtUnit, openedAtTime, unitsInside }
+        exposureWindowsCount: 0,
+
+        // Processed Units & Telemetry
+        units: [],
+        unitCounter: 0,
+        passCount: 0,
+        quarantineCount: 0,
+        defectCount: 0,
+        sensorHistory: { vibration: [], temperature: [], current: [], sound: [] },
+        timeline: [],
+
+        // Latest full-res (640x480) buffer ONLY for live slider/overlay updates
+        latestUnitContext: null,         // { unit, alignedRgba, mask, biggestBox, align, refObj, localBgGray, decoded }
+        resultViewMode: 'annotated',     // 'annotated' | 'side_by_side' | 'diff_map'
+
+        // Evidence Log (SHA-256 hash-linked)
+        evidenceChain: [],
+        chainValid: true,
+        brokenIndex: -1,
+        tamperBackup: null,              // { index, originalRecord }
+        logQueue: Promise.resolve(),
+
+        // Batch & Camera state
+        processing: false,
+        cameraStream: null,
+        pendingSingleRefPart: null
+      };
+
+      // Preallocated reusable canvases & vision buffers (zero GC churn on 300+ photos)
+      const W = SETTINGS.IMAGE_WIDTH;
+      const H = SETTINGS.IMAGE_HEIGHT;
+      const W4 = W >> 2; // 160
+      const H4 = H >> 2; // 120
+      const offCanvas = document.createElement('canvas');
+      offCanvas.width = W;
+      offCanvas.height = H;
+      const offCtx = offCanvas.getContext('2d', { willReadFrequently: true });
+
+      const thumbCanvas = document.createElement('canvas');
+      thumbCanvas.width = SETTINGS.THUMB_WIDTH;
+      thumbCanvas.height = SETTINGS.THUMB_HEIGHT;
+      const thumbCtx = thumbCanvas.getContext('2d');
+
+      const ccLabels = new Int32Array(W * H);
+      const ccQueue = new Int32Array(W * H);
+      const morphTmp = new Uint8Array(W * H);
+      const maskBuf = new Uint8Array(W * H);
+      const alignedBuf = new Uint8Array(W * H);
+      const blurTmp = new Float32Array(W * H);
+
+      /* =====================================================================
+         3. DOM REFERENCES
+         ===================================================================== */
+      const $ = (id) => document.getElementById(id);
+      const el = {
+        stateChip: $('stateChip'),
+        chainChip: $('chainChip'),
+        clockDisplay: $('clockDisplay'),
+        headerSummaryMeta: $('headerSummaryMeta'),
+        btnToggleHwMap: $('btnToggleHwMap'),
+        btnCloseHwMap: $('btnCloseHwMap'),
+        hwMapPanel: $('hwMapPanel'),
+        btnTheme: $('btnTheme'),
+
+        stateTracker: $('stateTracker'),
+        stateDetailText: $('stateDetailText'),
+        btnStartLine: $('btnStartLine'),
+        btnHoldApprove: $('btnHoldApprove'),
+        holdProgress: $('holdProgress'),
+        holdLabel: $('holdLabel'),
+        btnEstop: $('btnEstop'),
+        btnClearFault: $('btnClearFault'),
+        conditionSlider: $('conditionSlider'),
+        conditionVal: $('conditionVal'),
+
+        btnUploadRefs: $('btnUploadRefs'),
+        inputRefs: $('inputRefs'),
+        inputSingleRef: $('inputSingleRef'),
+        newPartInput: $('newPartInput'),
+        btnAddPart: $('btnAddPart'),
+        refGrid: $('refGrid'),
+
+        btnUploadLabels: $('btnUploadLabels'),
+        inputLabels: $('inputLabels'),
+        labelsStatus: $('labelsStatus'),
+        dropzone: $('dropzone'),
+        inputPhotos: $('inputPhotos'),
+        btnStartCam: $('btnStartCam'),
+        btnCaptureCam: $('btnCaptureCam'),
+        btnStopCam: $('btnStopCam'),
+        cameraStage: $('cameraStage'),
+        cameraVideo: $('cameraVideo'),
+        ringFlash: $('ringFlash'),
+        progressWrap: $('progressWrap'),
+        progressText: $('progressText'),
+        progressPct: $('progressPct'),
+        progressFill: $('progressFill'),
+
+        partOverrideSelect: $('partOverrideSelect'),
+        sliderDiff: $('sliderDiff'),
+        valDiff: $('valDiff'),
+        sliderBlob: $('sliderBlob'),
+        valBlob: $('valBlob'),
+        sliderMargin: $('sliderMargin'),
+        valMargin: $('valMargin'),
+        toggleOverlay: $('toggleOverlay'),
+
+        resultEmpty: $('resultEmpty'),
+        resultBody: $('resultBody'),
+        resultUnitBadge: $('resultUnitBadge'),
+        resultViewTabs: $('resultViewTabs'),
+        resultCanvas: $('resultCanvas'),
+        promoteRefBar: $('promoteRefBar'),
+        promoteRefPart: $('promoteRefPart'),
+        btnPromoteRef: $('btnPromoteRef'),
+        resVerdictBanner: $('resVerdictBanner'),
+        resBannerHeadline: $('resBannerHeadline'),
+        resModeTag: $('resModeTag'),
+        resPart: $('resPart'),
+        resVerdict: $('resVerdict'),
+        resProb: $('resProb'),
+        resDefectType: $('resDefectType'),
+        resRisk: $('resRisk'),
+        resChangedPct: $('resChangedPct'),
+        resDecision: $('resDecision'),
+        resUnitId: $('resUnitId'),
+        resHash: $('resHash'),
+        resReason: $('resReason'),
+
+        kpiEmpty: $('kpiEmpty'),
+        kpiGrid: $('kpiGrid'),
+        kpiTotal: $('kpiTotal'),
+        kpiSampling: $('kpiSampling'),
+        kpiPassed: $('kpiPassed'),
+        kpiYield: $('kpiYield'),
+        kpiQuarantined: $('kpiQuarantined'),
+        kpiExposedCount: $('kpiExposedCount'),
+        kpiDefects: $('kpiDefects'),
+        kpiDefectRate: $('kpiDefectRate'),
+        kpiWindows: $('kpiWindows'),
+        kpiWindowStatus: $('kpiWindowStatus'),
+        kpiRisk: $('kpiRisk'),
+        kpiDrift: $('kpiDrift'),
+
+        dnaEmpty: $('dnaEmpty'),
+        dnaGrid: $('dnaGrid'),
+        dnaSubtext: $('dnaSubtext'),
+        dnaMaxZLabel: $('dnaMaxZLabel'),
+
+        driftChartEmpty: $('driftChartEmpty'),
+        driftChartSvg: $('driftChartSvg'),
+        riskChartEmpty: $('riskChartEmpty'),
+        riskChartSvg: $('riskChartSvg'),
+
+        binsEmpty: $('binsEmpty'),
+        binsBody: $('binsBody'),
+        binPassCount: $('binPassCount'),
+        binQuarCount: $('binQuarCount'),
+        quarantineThumbs: $('quarantineThumbs'),
+
+        accuracyPanel: $('accuracyPanel'),
+        accuracySubtitle: $('accuracySubtitle'),
+        accuracyMetricsGrid: $('accuracyMetricsGrid'),
+        cmTN: $('cmTN'),
+        cmFP: $('cmFP'),
+        cmFN: $('cmFN'),
+        cmTP: $('cmTP'),
+        perPartBody: $('perPartBody'),
+        missedThumbs: $('missedThumbs'),
+        falseAlarmThumbs: $('falseAlarmThumbs'),
+
+        unitsEmpty: $('unitsEmpty'),
+        unitsTableWrap: $('unitsTableWrap'),
+        unitsTbody: $('unitsTbody'),
+        filterUnits: $('filterUnits'),
+        searchUnits: $('searchUnits'),
+        tableMeta: $('tableMeta'),
+
+        timelineEmpty: $('timelineEmpty'),
+        timelineList: $('timelineList'),
+        chainEmpty: $('chainEmpty'),
+        chainBlocks: $('chainBlocks'),
+        chainSummary: $('chainSummary'),
+        btnVerifyChain: $('btnVerifyChain'),
+        btnTamperChain: $('btnTamperChain'),
+        btnRepairChain: $('btnRepairChain'),
+
+        btnExportCsv: $('btnExportCsv'),
+        btnExportJson: $('btnExportJson'),
+        btnPrintReport: $('btnPrintReport'),
+        btnResetAll: $('btnResetAll'),
+
+        unitModal: $('unitModal'),
+        modalTitle: $('modalTitle'),
+        modalSubtitle: $('modalSubtitle'),
+        modalContent: $('modalContent'),
+        btnCloseModal: $('btnCloseModal')
+      };
+
+      /* =====================================================================
+         4. UTILITIES (SHA-256, CSV parser, yielding, formatting)
+         ===================================================================== */
+      function yieldToUI() {
+        return new Promise((resolve) => setTimeout(resolve, 0));
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function formatTime(ts) {
+        const d = new Date(ts);
+        return d.toTimeString().slice(0, 8);
+      }
+
+      function shortHash(h) {
+        if (!h || h.length < 16) return h || '';
+        return h.slice(0, 10) + '...' + h.slice(-6);
+      }
+
+      function randNormal() {
+        // Box-Muller transform
+        let u = 0, v = 0;
+        while (u === 0) u = Math.random();
+        while (v === 0) v = Math.random();
+        return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+      }
+
+      function pstdev(arr) {
+        if (!arr.length) return 0;
+        const mean = arr.reduce((a, b) => a + b, 0) / arr.length;
+        const variance = arr.reduce((s, x) => s + (x - mean) * (x - mean), 0) / arr.length;
+        return Math.sqrt(variance);
+      }
+
+      // Pure-JS SHA-256 fallback (for non-secure HTTP contexts lacking crypto.subtle)
+      function sha256Fallback(ascii) {
+        function rightRotate(value, amount) {
+          return (value >>> amount) | (value << (32 - amount));
+        }
+        const mathPow = Math.pow;
+        const maxWord = mathPow(2, 32);
+        let result = '';
+        const words = [];
+        const bytes = new TextEncoder().encode(ascii);
+        const asciiBitLength = bytes.length * 8;
+        const hash = [];
+        const k = [];
+        let primeCounter = 0;
+        const isComposite = {};
+        for (let candidate = 2; primeCounter < 64; candidate++) {
+          if (!isComposite[candidate]) {
+            for (let i = 0; i < 313; i += candidate) isComposite[i] = candidate;
+            hash[primeCounter] = (mathPow(candidate, 0.5) * maxWord) | 0;
+            k[primeCounter++] = (mathPow(candidate, 1 / 3) * maxWord) | 0;
+          }
+        }
+        const padded = new Uint8Array(Math.ceil((bytes.length + 9) / 64) * 64);
+        padded.set(bytes);
+        padded[bytes.length] = 0x80;
+        const dv = new DataView(padded.buffer);
+        dv.setUint32(padded.length - 4, asciiBitLength >>> 0, false);
+        dv.setUint32(padded.length - 8, Math.floor(asciiBitLength / maxWord), false);
+        for (let j = 0; j < padded.length; j += 64) {
+          const w = words;
+          for (let i = 0; i < 16; i++) w[i] = dv.getInt32(j + i * 4, false);
+          for (let i = 16; i < 64; i++) {
+            const w15 = w[i - 15], w2 = w[i - 2];
+            const s0 = rightRotate(w15, 7) ^ rightRotate(w15, 18) ^ (w15 >>> 3);
+            const s1 = rightRotate(w2, 17) ^ rightRotate(w2, 19) ^ (w2 >>> 10);
+            w[i] = (w[i - 16] + s0 + w[i - 7] + s1) | 0;
+          }
+          let a = hash[0], b = hash[1], c = hash[2], d = hash[3];
+          let e = hash[4], f = hash[5], g = hash[6], h = hash[7];
+          for (let i = 0; i < 64; i++) {
+            const S1 = rightRotate(e, 6) ^ rightRotate(e, 11) ^ rightRotate(e, 25);
+            const ch = (e & f) ^ (~e & g);
+            const temp1 = (h + S1 + ch + k[i] + w[i]) | 0;
+            const S0 = rightRotate(a, 2) ^ rightRotate(a, 13) ^ rightRotate(a, 22);
+            const maj = (a & b) ^ (a & c) ^ (b & c);
+            const temp2 = (S0 + maj) | 0;
+            h = g; g = f; f = e; e = (d + temp1) | 0;
+            d = c; c = b; b = a; a = (temp1 + temp2) | 0;
+          }
+          hash[0] = (hash[0] + a) | 0; hash[1] = (hash[1] + b) | 0;
+          hash[2] = (hash[2] + c) | 0; hash[3] = (hash[3] + d) | 0;
+          hash[4] = (hash[4] + e) | 0; hash[5] = (hash[5] + f) | 0;
+          hash[6] = (hash[6] + g) | 0; hash[7] = (hash[7] + h) | 0;
+        }
+        for (let i = 0; i < 8; i++) {
+          result += ((hash[i] >>> 0).toString(16).padStart(8, '0'));
+        }
+        return result;
+      }
+
+      async function sha256Hex(str) {
+        if (window.crypto && window.crypto.subtle) {
+          try {
+            const buf = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+            return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
+          } catch (_) {
+            return sha256Fallback(str);
+          }
+        }
+        return sha256Fallback(str);
+      }
+
+      /* =====================================================================
+         5. VISION CHECK ALGORITHM (Port of Appendix A: vision_check.py)
+         ===================================================================== */
+      function gaussianBlur5x5(src, width, height) {
+        // Separable 5-tap Gaussian kernel [1, 4, 6, 4, 1] / 16
+        const out = new Uint8Array(width * height);
+        for (let y = 0; y < height; y++) {
+          const row = y * width;
+          for (let x = 0; x < width; x++) {
+            const x0 = x > 1 ? x - 2 : 0;
+            const x1 = x > 0 ? x - 1 : 0;
+            const x3 = x + 1 < width ? x + 1 : width - 1;
+            const x4 = x + 2 < width ? x + 2 : width - 1;
+            blurTmp[row + x] = (
+              src[row + x0] +
+              4 * src[row + x1] +
+              6 * src[row + x] +
+              4 * src[row + x3] +
+              src[row + x4]
+            ) * 0.0625;
+          }
+        }
+        for (let y = 0; y < height; y++) {
+          const y0 = (y > 1 ? y - 2 : 0) * width;
+          const y1 = (y > 0 ? y - 1 : 0) * width;
+          const y2 = y * width;
+          const y3 = (y + 1 < height ? y + 1 : height - 1) * width;
+          const y4 = (y + 2 < height ? y + 2 : height - 1) * width;
+          for (let x = 0; x < width; x++) {
+            const v = (
+              blurTmp[y0 + x] +
+              4 * blurTmp[y1 + x] +
+              6 * blurTmp[y2 + x] +
+              4 * blurTmp[y3 + x] +
+              blurTmp[y4 + x]
+            ) * 0.0625;
+            out[y2 + x] = v < 0 ? 0 : (v > 255 ? 255 : Math.round(v));
+          }
+        }
+        return out;
+      }
+
+      function downscale4x(gray640) {
+        // 640x480 -> 160x120 average pooling
+        const vec = new Float32Array(W4 * H4);
+        for (let y = 0; y < H4; y++) {
+          const sy = y << 2;
+          for (let x = 0; x < W4; x++) {
+            const sx = x << 2;
+            let sum = 0;
+            for (let dy = 0; dy < 4; dy++) {
+              const row = (sy + dy) * W + sx;
+              sum += gray640[row] + gray640[row + 1] + gray640[row + 2] + gray640[row + 3];
+            }
+            vec[y * W4 + x] = sum * 0.0625;
+          }
+        }
+        return vec;
+      }
+
+      function computeInteriorStats160(vec160) {
+        const mx = Math.floor(W4 * 0.06);
+        const my = Math.floor(H4 * 0.06);
+        let sum = 0, count = 0;
+        for (let y = my; y < H4 - my; y++) {
+          const row = y * W4;
+          for (let x = mx; x < W4 - mx; x++) {
+            sum += vec160[row + x];
+            count++;
+          }
+        }
+        const mean = sum / count;
+        let sq = 0;
+        for (let y = my; y < H4 - my; y++) {
+          const row = y * W4;
+          for (let x = mx; x < W4 - mx; x++) {
+            const d = vec160[row + x] - mean;
+            sq += d * d;
+          }
+        }
+        return { mean, std: Math.sqrt(sq / count) || 1 };
+      }
+
+      function loadImageElementFallback(blob) {
+        return new Promise((resolve, reject) => {
+          const url = URL.createObjectURL(blob);
+          const img = new Image();
+          img.onload = () => {
+            URL.revokeObjectURL(url);
+            resolve(img);
+          };
+          img.onerror = (err) => {
+            URL.revokeObjectURL(url);
+            reject(err);
+          };
+          img.src = url;
+        });
+      }
+
+      async function decodeSourceTo640(source, keepRgba) {
+        let bitmap = null;
+        try {
+          if (source instanceof Blob || source instanceof File) {
+            try {
+              bitmap = await createImageBitmap(source);
+              offCtx.drawImage(bitmap, 0, 0, W, H);
+              thumbCtx.drawImage(bitmap, 0, 0, SETTINGS.THUMB_WIDTH, SETTINGS.THUMB_HEIGHT);
+            } catch (_) {
+              const imgEl = await loadImageElementFallback(source);
+              offCtx.drawImage(imgEl, 0, 0, W, H);
+              thumbCtx.drawImage(imgEl, 0, 0, SETTINGS.THUMB_WIDTH, SETTINGS.THUMB_HEIGHT);
+            }
+          } else {
+            // HTMLVideoElement or HTMLCanvasElement
+            offCtx.drawImage(source, 0, 0, W, H);
+            thumbCtx.drawImage(source, 0, 0, SETTINGS.THUMB_WIDTH, SETTINGS.THUMB_HEIGHT);
+          }
+        } finally {
+          if (bitmap && typeof bitmap.close === 'function') bitmap.close();
+        }
+
+        const imgData = offCtx.getImageData(0, 0, W, H);
+        const data = imgData.data;
+        const rawGray = new Uint8Array(W * H);
+        for (let i = 0, p = 0; i < rawGray.length; i++, p += 4) {
+          rawGray[i] = Math.round(0.299 * data[p] + 0.587 * data[p + 1] + 0.114 * data[p + 2]);
+        }
+        const gray640 = gaussianBlur5x5(rawGray, W, H);
+        const vec160 = downscale4x(gray640);
+        const stats160 = computeInteriorStats160(vec160);
+        const thumbUrl = thumbCanvas.toDataURL('image/jpeg', SETTINGS.THUMB_QUALITY);
+
+        return {
+          gray640,
+          vec160,
+          mean160: stats160.mean,
+          std160: stats160.std,
+          thumbUrl,
+          rgba640: keepRgba ? new Uint8ClampedArray(data) : null
+        };
+      }
+
+      function ncc160(refObj, testVec160, dx4, dy4, angleDeg, stride) {
+        const rad = angleDeg * (Math.PI / 180);
+        const cosA = Math.cos(rad);
+        const sinA = Math.sin(rad);
+        const cx = W4 * 0.5;
+        const cy = H4 * 0.5;
+        const mx = Math.floor(W4 * 0.06);
+        const my = Math.floor(H4 * 0.06);
+
+        let sumT = 0, sumTT = 0, sumRT = 0, sumR = 0, sumRR = 0, n = 0;
+        const refVec = refObj.vec160;
+
+        for (let y = my; y < H4 - my; y += stride) {
+          const yOff = y - cy;
+          const rowR = y * W4;
+          for (let x = mx; x < W4 - mx; x += stride) {
+            const xOff = x - cx;
+            const sx = cosA * xOff + sinA * yOff + cx - dx4;
+            const sy = -sinA * xOff + cosA * yOff + cy - dy4;
+            const ix = sx < 0 ? 0 : (sx >= W4 - 1 ? W4 - 1 : sx | 0);
+            const iy = sy < 0 ? 0 : (sy >= H4 - 1 ? H4 - 1 : sy | 0);
+            const rVal = refVec[rowR + x];
+            const tVal = testVec160[iy * W4 + ix];
+            sumR += rVal;
+            sumRR += rVal * rVal;
+            sumT += tVal;
+            sumTT += tVal * tVal;
+            sumRT += rVal * tVal;
+            n++;
+          }
+        }
+        const denom = Math.sqrt((n * sumRR - sumR * sumR) * (n * sumTT - sumT * sumT));
+        if (denom < 1e-6) return 0;
+        return (n * sumRT - sumR * sumT) / denom;
+      }
+
+      function ncc640(refGray, testGray, dx, dy, angleDeg, stride) {
+        const rad = angleDeg * (Math.PI / 180);
+        const cosA = Math.cos(rad);
+        const sinA = Math.sin(rad);
+        const cx = W * 0.5;
+        const cy = H * 0.5;
+        const mx = Math.floor(W * 0.05);
+        const my = Math.floor(H * 0.05);
+
+        let sumR = 0, sumRR = 0, sumT = 0, sumTT = 0, sumRT = 0, n = 0;
+        for (let y = my; y < H - my; y += stride) {
+          const yOff = y - cy;
+          const rowR = y * W;
+          for (let x = mx; x < W - mx; x += stride) {
+            const xOff = x - cx;
+            const sx = cosA * xOff + sinA * yOff + cx - dx;
+            const sy = -sinA * xOff + cosA * yOff + cy - dy;
+            const x0 = sx < 0 ? 0 : (sx >= W - 1 ? W - 1 : sx | 0);
+            const y0 = sy < 0 ? 0 : (sy >= H - 1 ? H - 1 : sy | 0);
+            const rVal = refGray[rowR + x];
+            const tVal = testGray[y0 * W + x0];
+            sumR += rVal;
+            sumRR += rVal * rVal;
+            sumT += tVal;
+            sumTT += tVal * tVal;
+            sumRT += rVal * tVal;
+            n++;
+          }
+        }
+        const denom = Math.sqrt((n * sumRR - sumR * sumR) * (n * sumTT - sumT * sumT));
+        if (denom < 1e-6) return 0;
+        return (n * sumRT - sumR * sumT) / denom;
+      }
+
+      function warpAffineGray(srcGray, dstGray, dx, dy, angleDeg) {
+        const rad = angleDeg * (Math.PI / 180);
+        const cosA = Math.cos(rad);
+        const sinA = Math.sin(rad);
+        const cx = W * 0.5;
+        const cy = H * 0.5;
+        for (let y = 0; y < H; y++) {
+          const yOff = y - cy;
+          const dstRow = y * W;
+          for (let x = 0; x < W; x++) {
+            const xOff = x - cx;
+            let sx = cosA * xOff + sinA * yOff + cx - dx;
+            let sy = -sinA * xOff + cosA * yOff + cy - dy;
+            if (sx < 0) sx = 0; else if (sx > W - 1) sx = W - 1;
+            if (sy < 0) sy = 0; else if (sy > H - 1) sy = H - 1;
+            const x0 = sx | 0;
+            const y0 = sy | 0;
+            const x1 = x0 + 1 < W ? x0 + 1 : x0;
+            const y1 = y0 + 1 < H ? y0 + 1 : y0;
+            const fx = sx - x0;
+            const fy = sy - y0;
+            const row0 = y0 * W;
+            const row1 = y1 * W;
+            const v00 = srcGray[row0 + x0];
+            const v10 = srcGray[row0 + x1];
+            const v01 = srcGray[row1 + x0];
+            const v11 = srcGray[row1 + x1];
+            const top = v00 + (v10 - v00) * fx;
+            const bot = v01 + (v11 - v01) * fx;
+            dstGray[dstRow + x] = Math.round(top + (bot - top) * fy);
+          }
+        }
+      }
+
+      function warpAffineRgba(srcRgba, dx, dy, angleDeg) {
+        const out = new Uint8ClampedArray(srcRgba.length);
+        const rad = angleDeg * (Math.PI / 180);
+        const cosA = Math.cos(rad);
+        const sinA = Math.sin(rad);
+        const cx = W * 0.5;
+        const cy = H * 0.5;
+        for (let y = 0; y < H; y++) {
+          const yOff = y - cy;
+          const dstRow = y * W;
+          for (let x = 0; x < W; x++) {
+            const xOff = x - cx;
+            let sx = cosA * xOff + sinA * yOff + cx - dx;
+            let sy = -sinA * xOff + cosA * yOff + cy - dy;
+            if (sx < 0) sx = 0; else if (sx > W - 1) sx = W - 1;
+            if (sy < 0) sy = 0; else if (sy > H - 1) sy = H - 1;
+            const x0 = sx | 0;
+            const y0 = sy | 0;
+            const pSrc = (y0 * W + x0) * 4;
+            const pDst = (dstRow + x) * 4;
+            out[pDst] = srcRgba[pSrc];
+            out[pDst + 1] = srcRgba[pSrc + 1];
+            out[pDst + 2] = srcRgba[pSrc + 2];
+            out[pDst + 3] = 255;
+          }
+        }
+        return out;
+      }
+
+      function _align(refObj, testObj) {
+        // Stage 1: Coarse search on 160x120 (+/-14px => +/-3.5px at 1/4 scale, +/-3 deg)
+        let bestScore = ncc160(refObj, testObj.vec160, 0, 0, 0, 2);
+        let bestDx4 = 0, bestDy4 = 0, bestAngle = 0;
+
+        for (let ang = -3; ang <= 3; ang += 1) {
+          for (let dy4 = -4; dy4 <= 4; dy4 += 2) {
+            for (let dx4 = -4; dx4 <= 4; dx4 += 2) {
+              const s = ncc160(refObj, testObj.vec160, dx4, dy4, ang, 2);
+              if (s > bestScore) {
+                bestScore = s; bestDx4 = dx4; bestDy4 = dy4; bestAngle = ang;
+              }
+            }
+          }
+        }
+
+        // Local 1px refinement at 160x120
+        const baseDx4 = bestDx4, baseDy4 = bestDy4, baseAng = bestAngle;
+        for (let ang = baseAng - 0.5; ang <= baseAng + 0.5; ang += 0.5) {
+          for (let dy4 = baseDy4 - 1; dy4 <= baseDy4 + 1; dy4++) {
+            for (let dx4 = baseDx4 - 1; dx4 <= baseDx4 + 1; dx4++) {
+              const s = ncc160(refObj, testObj.vec160, dx4, dy4, ang, 1);
+              if (s > bestScore) {
+                bestScore = s; bestDx4 = dx4; bestDy4 = dy4; bestAngle = ang;
+              }
+            }
+          }
+        }
+
+        // Stage 2: Full-size 640x480 refinement
+        let bestDx = Math.max(-SETTINGS.ALIGN_MAX_SHIFT_PX, Math.min(SETTINGS.ALIGN_MAX_SHIFT_PX, bestDx4 * 4));
+        let bestDy = Math.max(-SETTINGS.ALIGN_MAX_SHIFT_PX, Math.min(SETTINGS.ALIGN_MAX_SHIFT_PX, bestDy4 * 4));
+        let bestFull = ncc640(refObj.gray640, testObj.gray640, bestDx, bestDy, bestAngle, 4);
+
+        const cDx = bestDx, cDy = bestDy, cAng = bestAngle;
+        for (let ang = cAng - 0.5; ang <= cAng + 0.5; ang += 0.5) {
+          for (let dy = cDy - 2; dy <= cDy + 2; dy++) {
+            for (let dx = cDx - 2; dx <= cDx + 2; dx++) {
+              if (Math.abs(dx) > SETTINGS.ALIGN_MAX_SHIFT_PX || Math.abs(dy) > SETTINGS.ALIGN_MAX_SHIFT_PX) continue;
+              const s = ncc640(refObj.gray640, testObj.gray640, dx, dy, ang, 4);
+              if (s > bestFull) {
+                bestFull = s; bestDx = dx; bestDy = dy; bestAngle = ang;
+              }
+            }
+          }
+        }
+
+        // Fallback to identity if alignment did not improve over (0,0,0)
+        const idScore = ncc640(refObj.gray640, testObj.gray640, 0, 0, 0, 4);
+        if (bestFull < idScore) {
+          bestDx = 0; bestDy = 0; bestAngle = 0;
+        }
+
+        warpAffineGray(testObj.gray640, alignedBuf, bestDx, bestDy, bestAngle);
+        return { dx: bestDx, dy: bestDy, angle: bestAngle, ncc: Math.max(bestFull, idScore) };
+      }
+
+      function identifyPart(testObj, overridePart) {
+        const keys = Object.keys(appState.references);
+        if (overridePart && overridePart !== 'auto' && appState.references[overridePart]) {
+          return { part: overridePart, score: 1.0, auto: false };
+        }
+        if (keys.length === 0) return { part: null, score: 0, auto: true };
+        if (keys.length === 1) return { part: keys[0], score: 1.0, auto: true };
+
+        let bestPart = keys[0];
+        let bestNcc = -Infinity;
+        for (const k of keys) {
+          const refObj = appState.references[k];
+          let localBest = ncc160(refObj, testObj.vec160, 0, 0, 0, 2);
+          for (let ang = -2; ang <= 2; ang += 2) {
+            for (let dy4 = -2; dy4 <= 2; dy4 += 2) {
+              for (let dx4 = -2; dx4 <= 2; dx4 += 2) {
+                const s = ncc160(refObj, testObj.vec160, dx4, dy4, ang, 2);
+                if (s > localBest) localBest = s;
+              }
+            }
+          }
+          if (localBest > bestNcc) {
+            bestNcc = localBest;
+            bestPart = k;
+          }
+        }
+        return { part: bestPart, score: bestNcc, auto: true };
+      }
+
+      function morphOpen3x3(mask) {
+        // Erode 3x3
+        for (let y = 0; y < H; y++) {
+          const row = y * W;
+          const up = (y > 0 ? y - 1 : 0) * W;
+          const dn = (y + 1 < H ? y + 1 : H - 1) * W;
+          for (let x = 0; x < W; x++) {
+            const xm = x > 0 ? x - 1 : 0;
+            const xp = x + 1 < W ? x + 1 : W - 1;
+            const ok = mask[up + xm] && mask[up + x] && mask[up + xp] &&
+                       mask[row + xm] && mask[row + x] && mask[row + xp] &&
+                       mask[dn + xm] && mask[dn + x] && mask[dn + xp];
+            morphTmp[row + x] = ok ? 1 : 0;
+          }
+        }
+        // Dilate 3x3
+        for (let y = 0; y < H; y++) {
+          const row = y * W;
+          const up = (y > 0 ? y - 1 : 0) * W;
+          const dn = (y + 1 < H ? y + 1 : H - 1) * W;
+          for (let x = 0; x < W; x++) {
+            const xm = x > 0 ? x - 1 : 0;
+            const xp = x + 1 < W ? x + 1 : W - 1;
+            const ok = morphTmp[up + xm] || morphTmp[up + x] || morphTmp[up + xp] ||
+                       morphTmp[row + xm] || morphTmp[row + x] || morphTmp[row + xp] ||
+                       morphTmp[dn + xm] || morphTmp[dn + x] || morphTmp[dn + xp];
+            mask[row + x] = ok ? 1 : 0;
+          }
+        }
+      }
+
+      function connectedComponents8(mask, refGray, matchedGray) {
+        ccLabels.fill(0);
+        let nextLabel = 1;
+        let biggestArea = 0;
+        let biggestBox = null;
+        let biggestDeltaSum = 0;
+        let tinyBlobs = 0;
+        let totalChanged = 0;
+
+        for (let i = 0; i < W * H; i++) {
+          if (mask[i]) totalChanged++;
+          if (mask[i] === 0 || ccLabels[i] !== 0) continue;
+
+          const label = nextLabel++;
+          let head = 0, tail = 0;
+          ccQueue[tail++] = i;
+          ccLabels[i] = label;
+
+          let area = 0;
+          let minX = W, maxX = 0, minY = H, maxY = 0;
+          let deltaSum = 0;
+
+          while (head < tail) {
+            const idx = ccQueue[head++];
+            const x = idx % W;
+            const y = (idx / W) | 0;
+            area++;
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+            deltaSum += (matchedGray[idx] - refGray[idx]);
+
+            const yStart = y > 0 ? y - 1 : 0;
+            const yEnd = y + 1 < H ? y + 1 : H - 1;
+            const xStart = x > 0 ? x - 1 : 0;
+            const xEnd = x + 1 < W ? x + 1 : W - 1;
+            for (let ny = yStart; ny <= yEnd; ny++) {
+              const nRow = ny * W;
+              for (let nx = xStart; nx <= xEnd; nx++) {
+                const nIdx = nRow + nx;
+                if (mask[nIdx] && ccLabels[nIdx] === 0) {
+                  ccLabels[nIdx] = label;
+                  ccQueue[tail++] = nIdx;
+                }
+              }
+            }
+          }
+
+          if (area >= 4 && area < SETTINGS.MIN_BLOB) {
+            tinyBlobs++;
+          }
+          if (area > biggestArea) {
+            biggestArea = area;
+            biggestBox = { minX, minY, maxX, maxY, w: maxX - minX + 1, h: maxY - minY + 1 };
+            biggestDeltaSum = deltaSum;
+          }
+        }
+
+        return {
+          biggestArea,
+          biggestBox,
+          biggestMeanDelta: biggestArea > 0 ? (biggestDeltaSum / biggestArea) : 0,
+          tinyBlobs,
+          changedFraction: totalChanged / (W * H)
+        };
+      }
+
+      function estimateDefectType(isDefect, cc) {
+        if (!isDefect || !cc.biggestBox) return 'None detected';
+        const { w, h } = cc.biggestBox;
+        const area = cc.biggestArea;
+        const aspect = Math.max(w, h) / Math.max(1, Math.min(w, h));
+        const fillRatio = area / Math.max(1, w * h);
+        const delta = cc.biggestMeanDelta;
+
+        if (cc.tinyBlobs >= 5 && area < SETTINGS.MIN_BLOB * 3) {
+          return 'porosity (estimate)';
+        }
+        if (aspect >= 2.8 || (Math.max(w, h) >= 24 && fillRatio < 0.42)) {
+          return 'crack or scratch (estimate)';
+        }
+        if (area < SETTINGS.MIN_BLOB * 4 && delta > 8) {
+          return 'solder bridge or burr (estimate)';
+        }
+        if (delta < -6 || area >= SETTINGS.MIN_BLOB * 3) {
+          return 'missing part, dent or tear (estimate)';
+        }
+        return delta >= 0 ? 'solder bridge or burr (estimate)' : 'missing part, dent or tear (estimate)';
+      }
+
+      function boxBlurSeparable(src, width, height, radius) {
+        const horiz = new Float32Array(width * height);
+        const out = new Uint8Array(width * height);
+        const win = radius * 2 + 1;
+
+        for (let y = 0; y < height; y++) {
+          const row = y * width;
+          let sum = src[row] * (radius + 1);
+          for (let x = 1; x <= radius; x++) sum += src[row + Math.min(width - 1, x)];
+          for (let x = 0; x < width; x++) {
+            horiz[row + x] = sum / win;
+            const addX = Math.min(width - 1, x + radius + 1);
+            const remX = Math.max(0, x - radius);
+            sum += src[row + addX] - src[row + remX];
+          }
+        }
+        for (let x = 0; x < width; x++) {
+          let sum = horiz[x] * (radius + 1);
+          for (let y = 1; y <= radius; y++) sum += horiz[Math.min(height - 1, y) * width + x];
+          for (let y = 0; y < height; y++) {
+            out[y * width + x] = Math.round(sum / win);
+            const addY = Math.min(height - 1, y + radius + 1);
+            const remY = Math.max(0, y - radius);
+            sum += horiz[addY * width + x] - horiz[remY * width + x];
+          }
+        }
+        return out;
+      }
+
+      function inferPartNameFromProductFilename(filename) {
+        const lower = filename.toLowerCase();
+        for (const p of appState.parts) {
+          if (lower.includes(p)) return p;
+        }
+        return 'product';
+      }
+
+      function inspectSinglePhotoFallback(testObj) {
+        // Used ONLY when no golden reference is registered yet:
+        // estimates smooth local surface baseline and flags localized anomalies.
+        const localBg = boxBlurSeparable(testObj.gray640, W, H, 14);
+        const total = W * H;
+        const diffThresh = Math.max(SETTINGS.DIFF_LEVEL, 42);
+        for (let i = 0; i < total; i++) {
+          maskBuf[i] = Math.abs(testObj.gray640[i] - localBg[i]) > diffThresh ? 1 : 0;
+        }
+        morphOpen3x3(maskBuf);
+
+        const mx = Math.floor(W * SETTINGS.MARGIN);
+        const my = Math.floor(H * SETTINGS.MARGIN);
+        for (let y = 0; y < H; y++) {
+          const row = y * W;
+          if (y < my || y >= H - my) {
+            maskBuf.fill(0, row, row + W);
+          } else if (mx > 0) {
+            maskBuf.fill(0, row, row + mx);
+            maskBuf.fill(0, row + W - mx, row + W);
+          }
+        }
+
+        const cc = connectedComponents8(maskBuf, localBg, testObj.gray640);
+        const isDefect = cc.biggestArea >= SETTINGS.MIN_BLOB;
+        const probability = Math.min(1.0, cc.biggestArea / (4.0 * SETTINGS.MIN_BLOB));
+        const likelyDefectType = estimateDefectType(isDefect, cc);
+
+        return {
+          isDefect,
+          probability,
+          biggestBlobPx: cc.biggestArea,
+          changedFraction: cc.changedFraction,
+          biggestBox: cc.biggestBox,
+          likelyDefectType,
+          align: { dx: 0, dy: 0, angle: 0, ncc: 1 },
+          maskCopy: new Uint8Array(maskBuf),
+          localBgGray: localBg,
+          inspectionMode: 'single_photo_surface'
+        };
+      }
+
+      function compare(refObj, testObj, reuseAlignment = null) {
+        const align = reuseAlignment || _align(refObj, testObj);
+        if (reuseAlignment) {
+          warpAffineGray(testObj.gray640, alignedBuf, align.dx, align.dy, align.angle);
+        }
+
+        // Mean brightness matching (Appendix A)
+        const refGray = refObj.gray640;
+        let sumR = 0, sumT = 0;
+        const total = W * H;
+        for (let i = 0; i < total; i++) {
+          sumR += refGray[i];
+          sumT += alignedBuf[i];
+        }
+        const deltaLight = Math.round(sumR / total) - Math.round(sumT / total);
+
+        const diffThresh = SETTINGS.DIFF_LEVEL;
+        for (let i = 0; i < total; i++) {
+          let v = alignedBuf[i] + deltaLight;
+          if (v < 0) v = 0; else if (v > 255) v = 255;
+          alignedBuf[i] = v;
+          maskBuf[i] = Math.abs(refGray[i] - v) > diffThresh ? 1 : 0;
+        }
+
+        // 3x3 morphological opening
+        morphOpen3x3(maskBuf);
+
+        // Ignore border margin
+        const mx = Math.floor(W * SETTINGS.MARGIN);
+        const my = Math.floor(H * SETTINGS.MARGIN);
+        for (let y = 0; y < H; y++) {
+          const row = y * W;
+          if (y < my || y >= H - my) {
+            maskBuf.fill(0, row, row + W);
+          } else {
+            if (mx > 0) {
+              maskBuf.fill(0, row, row + mx);
+              maskBuf.fill(0, row + W - mx, row + W);
+            }
+          }
+        }
+
+        const cc = connectedComponents8(maskBuf, refGray, alignedBuf);
+        const isDefect = cc.biggestArea >= SETTINGS.MIN_BLOB;
+        const probability = Math.min(1.0, cc.biggestArea / (4.0 * SETTINGS.MIN_BLOB));
+        const likelyDefectType = estimateDefectType(isDefect, cc);
+
+        return {
+          isDefect,
+          probability,
+          biggestBlobPx: cc.biggestArea,
+          changedFraction: cc.changedFraction,
+          biggestBox: cc.biggestBox,
+          likelyDefectType,
+          align,
+          maskCopy: new Uint8Array(maskBuf),
+          localBgGray: null,
+          inspectionMode: 'golden_reference'
+        };
+      }
+
+      /* =====================================================================
+         6. MACHINE HEALTH SIMULATOR, STATE MACHINE & RISK SCORING
+         ===================================================================== */
+      function readSimulatedSensors() {
+        const cond = appState.conditionLevel / 100; // 0..1
+        const f = appState.activeFaults;
+        const s = {};
+
+        for (const ch of SETTINGS.CHANNELS) {
+          const cfg = SETTINGS.BASELINES[ch];
+          let val = cfg.base + randNormal() * cfg.noise;
+
+          // Machine condition slider raises drift smoothly across all channels
+          if (cond > 0) {
+            const zTarget = cond * 6.5; // 50 => ~3.25 WARNING, 100 => ~6.5 FAULT
+            const dir = ch === 'sound' ? 1 : 1;
+            val += dir * zTarget * cfg.minStd;
+          }
+
+          // Specific fault injectors
+          if (ch === 'vibration' && (f.has('loose_mount') || f.has('combined'))) {
+            val += 0.085 + Math.random() * 0.025; // ~8.5+ sigma
+          }
+          if (ch === 'current' && (f.has('overload') || f.has('combined'))) {
+            val += 0.36 + Math.random() * 0.06; // ~7.2+ sigma
+          }
+          if (ch === 'temperature' && (f.has('overheat') || f.has('combined'))) {
+            val += 4.2 + Math.random() * 0.8; // ~8.4+ sigma
+          }
+          if (ch === 'sound' && (f.has('bearing_noise') || f.has('combined'))) {
+            val += 10.5 + Math.random() * 2.0; // ~7.0+ sigma
+          }
+
+          s[ch] = Number(val.toFixed(ch === 'vibration' ? 4 : 2));
+        }
+        return s;
+      }
+
+      function computeZScores(sensors) {
+        const z = {};
+        if (!appState.dnaMean) {
+          for (const ch of SETTINGS.CHANNELS) z[ch] = 0;
+          return z;
+        }
+        for (const ch of SETTINGS.CHANNELS) {
+          z[ch] = Number((Math.abs(sensors[ch] - appState.dnaMean[ch]) / appState.dnaStd[ch]).toFixed(2));
+        }
+        return z;
+      }
+
+      function riskScore(maxZ, unitsInsideWindow, defectProb) {
+        const severity = Math.min(maxZ / SETTINGS.FAULT_Z, 1.0);
+        const exposure = Math.min(unitsInsideWindow / SETTINGS.EXPOSURE_SATURATION_UNITS, 1.0);
+        const w = SETTINGS.RISK_WEIGHTS;
+        const r = w.severity * severity + w.exposure * exposure + w.defect * defectProb;
+        return Number(Math.max(0, Math.min(1, r)).toFixed(3));
+      }
+
+      function addTimelineEvent(title, detail, level = 'neutral') {
+        appState.timeline.unshift({
+          time: Date.now(),
+          title,
+          detail,
+          level
+        });
+        if (appState.timeline.length > 200) appState.timeline.length = 200;
+      }
+
+      function enqueueEvidence(type, data) {
+        const now = Date.now();
+        appState.logQueue = appState.logQueue.then(async () => {
+          const prev = appState.evidenceChain.length
+            ? appState.evidenceChain[appState.evidenceChain.length - 1].hash
+            : '0'.repeat(64);
+          const payload = { time: now, type, data, prev };
+          const hash = await sha256Hex(JSON.stringify(payload));
+          const record = { ...payload, hash };
+          appState.evidenceChain.push(record);
+          return record;
+        });
+        return appState.logQueue;
+      }
+
+      async function setMachineState(newState, why) {
+        const prevState = appState.machineState;
+        if (prevState === newState) return;
+        appState.machineState = newState;
+        const level = (newState === 'FAULT') ? 'danger'
+          : (newState === 'AWAIT_SUPERVISOR' || newState === 'RECOVERY') ? 'warn'
+          : (newState === 'RUNNING') ? 'ok' : 'info';
+        addTimelineEvent(`State: ${prevState} -> ${newState}`, why, level);
+        await enqueueEvidence('state', { from: prevState, to: newState, why });
+      }
+
+      async function openExposureWindow(unitId, zScores, reason) {
+        if (appState.exposureWindow) return;
+        appState.exposureWindowsCount++;
+        const retroUnits = [];
+        const startIdx = Math.max(0, appState.units.length - SETTINGS.LOOKBACK_UNITS);
+        for (let i = startIdx; i < appState.units.length; i++) {
+          const u = appState.units[i];
+          u.exposed = true;
+          u.retroExposed = true;
+          retroUnits.push(u.unitId);
+        }
+        appState.exposureWindow = {
+          id: appState.exposureWindowsCount,
+          openedAtUnit: unitId,
+          openedAtTime: Date.now(),
+          unitsInside: retroUnits.length
+        };
+        addTimelineEvent(
+          `Exposure Window #${appState.exposureWindow.id} Opened`,
+          `${reason}; flagged ${retroUnits.length} prior unit(s) as exposed - re-inspect`,
+          'warn'
+        );
+        await enqueueEvidence('exposure_window_open', {
+          window_id: appState.exposureWindow.id,
+          reason,
+          z: zScores,
+          retro_exposed_units: retroUnits
+        });
+      }
+
+      async function closeExposureWindow(byWho) {
+        if (!appState.exposureWindow) return;
+        const closed = { ...appState.exposureWindow, closedAtTime: Date.now(), by: byWho };
+        appState.exposureWindow = null;
+        addTimelineEvent(
+          `Exposure Window #${closed.id} Closed`,
+          `Approved by supervisor restart (${closed.unitsInside} units inside window)`,
+          'ok'
+        );
+        await enqueueEvidence('exposure_window_closed', closed);
+      }
+
+      function scheduleFaultToRecovery() {
+        if (appState.faultRecoveryTimer) clearTimeout(appState.faultRecoveryTimer);
+        appState.faultRecoveryTimer = setTimeout(async () => {
+          if (appState.machineState === 'FAULT' && !appState.estopActive) {
+            appState.recoveryCleanCount = 0;
+            await setMachineState('RECOVERY', 'monitoring for 8 clean units');
+            renderMachineStateUI();
+            renderTimelineAndChain();
+          }
+        }, 900);
+      }
+
+      async function tripFault(zScores, reason) {
+        if (appState.faultRecoveryTimer) {
+          clearTimeout(appState.faultRecoveryTimer);
+          appState.faultRecoveryTimer = null;
+        }
+        if (!appState.exposureWindow) {
+          await openExposureWindow(appState.units.length ? appState.units[appState.units.length - 1].unitId : 'LINE', zScores, reason);
+        }
+        appState.recoveryCleanCount = 0;
+        appState.trialRemaining = 0;
+        await setMachineState('FAULT', reason);
+        if (!appState.estopActive) {
+          scheduleFaultToRecovery();
+        }
+      }
+
+      /* =====================================================================
+         7. UNIT PROCESSING PIPELINE (Runs once per captured/uploaded photo)
+         ===================================================================== */
+      async function processSinglePhoto(source, filename) {
+        // Auto-start from LOCKED if user immediately uploads/captures a photo
+        if (appState.machineState === 'LOCKED') {
+          await enqueueEvidence('machine_start', { operator: 'auto_on_first_unit' });
+          await setMachineState('LEARNING', 'auto-started on first unit inspection');
+        }
+
+        const override = el.partOverrideSelect.value;
+        const decoded = await decodeSourceTo640(source, true);
+        const idResult = identifyPart(decoded, override);
+
+        let refObj = null;
+        let vision = null;
+        let alignedRgba = null;
+        let partName = idResult.part;
+
+        if (idResult.part && appState.references[idResult.part]) {
+          refObj = appState.references[idResult.part];
+          vision = compare(refObj, decoded);
+          alignedRgba = warpAffineRgba(decoded.rgba640, vision.align.dx, vision.align.dy, vision.align.angle);
+        } else {
+          // Fallback: no golden reference registered yet -> run immediate single-photo surface inspection
+          partName = (override && override !== 'auto') ? override : inferPartNameFromProductFilename(filename);
+          vision = inspectSinglePhotoFallback(decoded);
+          alignedRgba = decoded.rgba640;
+        }
+
+        // Read simulated sensors ONLY for this unit
+        appState.unitCounter++;
+        const unitId = `U${String(appState.unitCounter).padStart(4, '0')}`;
+        const sensors = readSimulatedSensors();
+        for (const ch of SETTINGS.CHANNELS) {
+          appState.sensorHistory[ch].push(sensors[ch]);
+          if (appState.sensorHistory[ch].length > 120) appState.sensorHistory[ch].shift();
+        }
+
+        // Learning phase vs DNA z-scores
+        let zScores = { vibration: 0, temperature: 0, current: 0, sound: 0 };
+        if (appState.machineState === 'LEARNING') {
+          for (const ch of SETTINGS.CHANNELS) {
+            appState.learningSamples[ch].push(sensors[ch]);
+          }
+          if (appState.learningSamples.vibration.length >= SETTINGS.LEARN_UNITS) {
+            appState.dnaMean = {};
+            appState.dnaStd = {};
+            for (const ch of SETTINGS.CHANNELS) {
+              const arr = appState.learningSamples[ch];
+              appState.dnaMean[ch] = arr.reduce((a, b) => a + b, 0) / arr.length;
+              appState.dnaStd[ch] = Math.max(pstdev(arr), SETTINGS.BASELINES[ch].minStd);
+            }
+            addTimelineEvent('Machine DNA Learned', `Baseline locked from ${SETTINGS.LEARN_UNITS} units`, 'ok');
+            await enqueueEvidence('baseline_learned', { mean: appState.dnaMean, std: appState.dnaStd });
+            await setMachineState('RUNNING', 'baseline learning complete');
+          }
+        } else if (appState.dnaMean) {
+          zScores = computeZScores(sensors);
+        }
+
+        const maxZ = Math.max(...Object.values(zScores));
+
+        // Check drift thresholds in RUNNING / TRIAL / RECOVERY / FAULT
+        let stateTrippedHere = false;
+        if (appState.machineState === 'RUNNING' || appState.machineState === 'TRIAL') {
+          if (appState.estopActive) {
+            await tripFault(zScores, 'E-stop active');
+            stateTrippedHere = true;
+          } else if (maxZ >= SETTINGS.FAULT_Z) {
+            await tripFault(zScores, `multi-channel drift fault (max z = ${maxZ.toFixed(2)})`);
+            stateTrippedHere = true;
+          } else if (maxZ >= SETTINGS.WARN_Z && !appState.exposureWindow) {
+            await openExposureWindow(unitId, zScores, `drift warning (max z = ${maxZ.toFixed(2)})`);
+          }
+        } else if (appState.machineState === 'FAULT' && !appState.estopActive) {
+          // If fault cleared and clean unit arrives before 900ms timer, enter RECOVERY immediately
+          if (maxZ < SETTINGS.OK_Z) {
+            if (appState.faultRecoveryTimer) {
+              clearTimeout(appState.faultRecoveryTimer);
+              appState.faultRecoveryTimer = null;
+            }
+            appState.recoveryCleanCount = 0;
+            await setMachineState('RECOVERY', 'sensors returned below z=2.0');
+          }
+        }
+
+        // Update exposure window membership
+        const exposed = appState.exposureWindow !== null;
+        if (exposed) {
+          appState.exposureWindow.unitsInside++;
+        }
+        const unitsInside = exposed ? appState.exposureWindow.unitsInside : 0;
+        const risk = riskScore(maxZ, unitsInside, vision.probability);
+
+        const quarantine = vision.isDefect || (exposed && risk >= SETTINGS.QUARANTINE_RISK);
+        const decision = quarantine ? 'QUARANTINE' : 'PASS';
+
+        let reason = '';
+        if (vision.isDefect) {
+          reason = `Vision defect detected: ${vision.biggestBlobPx} px blob >= ${SETTINGS.MIN_BLOB} px threshold (${vision.likelyDefectType}).`;
+        } else if (exposed && risk >= SETTINGS.QUARANTINE_RISK) {
+          reason = `Machine exposed during drift window and risk ${risk.toFixed(3)} >= ${SETTINGS.QUARANTINE_RISK} threshold.`;
+        } else if (exposed) {
+          reason = `Exposed during drift window, but risk ${risk.toFixed(3)} < ${SETTINGS.QUARANTINE_RISK} and photo is clean — passed.`;
+        } else {
+          reason = `Photo clean (largest diff ${vision.biggestBlobPx} px < ${SETTINGS.MIN_BLOB} px) and machine drift nominal (max z ${maxZ.toFixed(2)}).`;
+        }
+
+        if (decision === 'PASS') appState.passCount++;
+        else appState.quarantineCount++;
+        if (vision.isDefect) appState.defectCount++;
+
+        const unit = {
+          unitId,
+          time: Date.now(),
+          file: filename,
+          part: partName,
+          autoDetected: idResult.auto,
+          inspectionMode: vision.inspectionMode,
+          isDefect: vision.isDefect,
+          verdict: vision.isDefect ? 'DEFECT' : 'GOOD',
+          probability: Number(vision.probability.toFixed(3)),
+          biggestBlobPx: vision.biggestBlobPx,
+          changedFraction: Number(vision.changedFraction.toFixed(5)),
+          likelyDefectType: vision.likelyDefectType,
+          sensors,
+          zScores,
+          maxZ: Number(maxZ.toFixed(2)),
+          exposed,
+          retroExposed: false,
+          risk,
+          decision,
+          reason,
+          thumbUrl: decoded.thumbUrl,
+          hash: ''
+        };
+
+        appState.units.push(unit);
+
+        const rec = await enqueueEvidence('unit', {
+          unit: unit.unitId,
+          file: unit.file,
+          part: unit.part,
+          mode: unit.inspectionMode,
+          sensors: unit.sensors,
+          z: unit.zScores,
+          defect: unit.isDefect,
+          defect_p: unit.probability,
+          biggest_blob_px: unit.biggestBlobPx,
+          exposed: unit.exposed,
+          risk: unit.risk,
+          decision: unit.decision
+        });
+        unit.hash = rec.hash;
+
+        // Post-unit RECOVERY & TRIAL state progression
+        if (appState.machineState === 'RECOVERY') {
+          if (maxZ >= SETTINGS.FAULT_Z) {
+            await tripFault(zScores, `fault recurred in recovery (max z = ${maxZ.toFixed(2)})`);
+          } else if (Object.values(zScores).every((v) => v < SETTINGS.OK_Z)) {
+            appState.recoveryCleanCount++;
+            if (appState.recoveryCleanCount >= SETTINGS.RECOVERY_CLEAN_UNITS) {
+              addTimelineEvent('Recovery Verified', `${SETTINGS.RECOVERY_CLEAN_UNITS} consecutive clean units (< z=2.0)`, 'ok');
+              await enqueueEvidence('recovery_verified', { z: zScores, clean_units: appState.recoveryCleanCount });
+              await setMachineState('AWAIT_SUPERVISOR', 'recovery verified; hold START 3 s to approve restart');
+            }
+          } else {
+            appState.recoveryCleanCount = 0;
+          }
+        } else if (appState.machineState === 'TRIAL' && !stateTrippedHere) {
+          if (quarantine) {
+            await tripFault(zScores, `trial unit ${unit.unitId} quarantined (${decision})`);
+          } else {
+            appState.trialRemaining--;
+            if (appState.trialRemaining <= 0) {
+              await setMachineState('RUNNING', `trial batch of ${SETTINGS.TRIAL_UNITS} clean units passed`);
+            }
+          }
+        }
+
+        // Update latest full-res context ONLY (release older full-res arrays to keep memory tiny)
+        appState.latestUnitContext = {
+          unit,
+          alignedRgba,
+          mask: vision.maskCopy,
+          biggestBox: vision.biggestBox,
+          align: vision.align,
+          refObj,
+          localBgGray: vision.localBgGray,
+          decoded
+        };
+
+        return unit;
+      }
+
+      /* =====================================================================
+         8. FILE HANDLING (References, Photos, Labels.csv, Webcam)
+         ===================================================================== */
+      function parsePartNameFromFilename(filename) {
+        const base = filename.replace(/\.[^.]+$/, '').toLowerCase();
+        // Matches "<part>_reference" or "<part>_ref" or exact part name
+        let match = base.match(/^(.+?)_(?:reference|ref|golden)$/);
+        let part = match ? match[1] : base;
+        part = part.replace(/[^a-z0-9_]+/g, '_').replace(/^_+|_+$/g, '');
+        return part || 'part';
+      }
+
+      async function registerReferenceFile(file, explicitPart = null) {
+        const part = explicitPart || parsePartNameFromFilename(file.name);
+        if (!appState.parts.includes(part)) {
+          appState.parts.push(part);
+        }
+        const decoded = await decodeSourceTo640(file, false);
+        appState.references[part] = {
+          part,
+          filename: file.name,
+          gray640: decoded.gray640,
+          vec160: decoded.vec160,
+          mean160: decoded.mean160,
+          std160: decoded.std160,
+          thumbUrl: decoded.thumbUrl
+        };
+        addTimelineEvent('Reference Registered', `${part} (${file.name})`, 'info');
+      }
+
+      function parseCsvLine(line) {
+        const cols = [];
+        let cur = '';
+        let inQuotes = false;
+        for (let i = 0; i < line.length; i++) {
+          const ch = line[i];
+          if (ch === '"') {
+            inQuotes = !inQuotes;
+          } else if (ch === ',' && !inQuotes) {
+            cols.push(cur.trim());
+            cur = '';
+          } else {
+            cur += ch;
+          }
+        }
+        cols.push(cur.trim());
+        return cols;
+      }
+
+      async function loadLabelsCsvFile(file) {
+        const text = await file.text();
+        const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
+        if (lines.length < 2) return;
+
+        const headers = parseCsvLine(lines[0]).map((h) => h.toLowerCase());
+        const idxFile = headers.indexOf('file');
+        const idxPart = headers.indexOf('part');
+        const idxLabel = headers.indexOf('label');
+        const idxSev = headers.indexOf('severity');
+        if (idxFile === -1 || idxLabel === -1) {
+          addTimelineEvent('Invalid labels.csv', 'Required columns: file, part, label, severity', 'danger');
+          return;
+        }
+
+        appState.labelsMap.clear();
+        let count = 0;
+        for (let i = 1; i < lines.length; i++) {
+          const cols = parseCsvLine(lines[i]);
+          const rawFile = (cols[idxFile] || '').trim();
+          if (!rawFile) continue;
+          const entry = {
+            file: rawFile,
+            part: idxPart >= 0 ? (cols[idxPart] || '').trim() : '',
+            label: (cols[idxLabel] || '').trim(),
+            severity: idxSev >= 0 ? (cols[idxSev] || '').trim() : ''
+          };
+          const norm = rawFile.replace(/\\/g, '/').toLowerCase();
+          const base = norm.split('/').pop();
+          appState.labelsMap.set(norm, entry);
+          if (base) appState.labelsMap.set(base, entry);
+          count++;
+        }
+        appState.labelsCount = count;
+        el.labelsStatus.textContent = `${count} labels loaded`;
+        el.labelsStatus.style.color = 'var(--ok)';
+        addTimelineEvent('Labels Loaded', `${count} ground-truth rows from ${file.name}`, 'info');
+        renderAccuracyPanel();
+        updateHeaderMeta();
+      }
+
+      function lookupLabelForFile(filename) {
+        if (!appState.labelsCount) return null;
+        const norm = filename.replace(/\\/g, '/').toLowerCase();
+        const base = norm.split('/').pop();
+        return appState.labelsMap.get(norm) || appState.labelsMap.get(base) || null;
+      }
+
+      async function handlePhotoBatch(fileList) {
+        const files = Array.from(fileList);
+        if (!files.length) return;
+
+        // Separate labels.csv, *_reference.* files, and product inspection images
+        const labelFiles = files.filter((f) => f.name.toLowerCase() === 'labels.csv' || f.name.toLowerCase().endsWith('.csv'));
+        const allImages = files.filter((f) => f.type.startsWith('image/') || /\.(jpg|jpeg|png|webp|bmp)$/i.test(f.name));
+        const refImages = allImages.filter((f) => /_(?:reference|ref|golden)\.[^.]+$/i.test(f.name));
+        const imageFiles = allImages.filter((f) => !/_(?:reference|ref|golden)\.[^.]+$/i.test(f.name));
+
+        for (const lf of labelFiles) {
+          await loadLabelsCsvFile(lf);
+        }
+
+        if (refImages.length) {
+          for (const rf of refImages) {
+            await registerReferenceFile(rf);
+          }
+          renderReferenceLibrary();
+          renderTimelineAndChain();
+        }
+
+        if (!imageFiles.length) return;
+
+        if (appState.processing) return;
+        appState.processing = true;
+        el.progressWrap.classList.add('active');
+
+        const total = imageFiles.length;
+        const chartThrottle = total > 25 ? 5 : 1;
+
+        try {
+          for (let i = 0; i < total; i++) {
+            const file = imageFiles[i];
+            await processSinglePhoto(file, file.name);
+
+            const pct = Math.round(((i + 1) / total) * 100);
+            el.progressText.textContent = `Processing ${i + 1} / ${total}: ${file.name}`;
+            el.progressPct.textContent = `${pct}%`;
+            el.progressFill.style.width = `${pct}%`;
+
+            // Update lightweight UI every unit, heavier SVG charts throttled on large batches
+            renderLatestResultCard();
+            renderKPIs();
+            renderMachineStateUI();
+            if ((i + 1) % chartThrottle === 0 || i === total - 1) {
+              renderMachineDNA();
+              renderCharts();
+              renderBins();
+              renderUnitsTable();
+              renderTimelineAndChain();
+              renderAccuracyPanel();
+              updateHeaderMeta();
+            }
+
+            // Yield to browser UI thread so 300+ files never freeze the page
+            await yieldToUI();
+          }
+        } finally {
+          appState.processing = false;
+          await verifyEvidenceChain();
+          renderTimelineAndChain();
+          setTimeout(() => {
+            if (!appState.processing) el.progressWrap.classList.remove('active');
+          }, 900);
+        }
+      }
+
+      /* =====================================================================
+         9. RENDERING FUNCTIONS
+         ===================================================================== */
+      function renderReferenceLibrary() {
+        // Update override dropdown
+        const currentOverride = el.partOverrideSelect.value;
+        el.partOverrideSelect.innerHTML = '<option value="auto">Auto-detect best matching reference</option>';
+        for (const p of appState.parts) {
+          const opt = document.createElement('option');
+          opt.value = p;
+          opt.textContent = p + (appState.references[p] ? ' (ready)' : ' (no reference)');
+          el.partOverrideSelect.appendChild(opt);
+        }
+        if ([...el.partOverrideSelect.options].some((o) => o.value === currentOverride)) {
+          el.partOverrideSelect.value = currentOverride;
+        }
+
+        // Render reference cards
+        el.refGrid.innerHTML = '';
+        for (const part of appState.parts) {
+          const ref = appState.references[part];
+          const card = document.createElement('div');
+          card.className = 'ref-item' + (ref ? ' loaded' : '');
+          card.innerHTML = `
+            <div class="ref-thumb-box" title="Click to upload reference for ${escapeHtml(part)}">
+              ${ref ? `<img src="${ref.thumbUrl}" alt="${escapeHtml(part)} reference" />` : '<span>+ Upload</span>'}
+            </div>
+            <div class="ref-name" title="${escapeHtml(part)}">${escapeHtml(part)}</div>
+            <div class="ref-status">${ref ? 'Golden ready' : 'Missing ref'}</div>
+          `;
+          card.querySelector('.ref-thumb-box').addEventListener('click', () => {
+            appState.pendingSingleRefPart = part;
+            el.inputSingleRef.value = '';
+            el.inputSingleRef.click();
+          });
+          el.refGrid.appendChild(card);
+        }
+        updateHeaderMeta();
+      }
+
+      function renderResultCanvas() {
+        const ctxData = appState.latestUnitContext;
+        if (!ctxData) return;
+
+        const canvas = el.resultCanvas;
+        const ctx = canvas.getContext('2d');
+        const imgData = ctx.createImageData(W, H);
+        const dst = imgData.data;
+        const src = ctxData.alignedRgba;
+        const mask = ctxData.mask;
+        const showOverlay = el.toggleOverlay.checked;
+        const mode = appState.resultViewMode || 'annotated';
+        const baseGray = ctxData.refObj ? ctxData.refObj.gray640 : ctxData.localBgGray;
+
+        if (mode === 'diff_map' && baseGray) {
+          const testGray = ctxData.decoded.gray640;
+          for (let i = 0, p = 0; i < W * H; i++, p += 4) {
+            if (showOverlay && mask[i]) {
+              dst[p] = 239; dst[p + 1] = 48; dst[p + 2] = 48; dst[p + 3] = 255;
+            } else {
+              const d = Math.min(255, Math.abs(baseGray[i] - testGray[i]) * 3);
+              dst[p] = d; dst[p + 1] = Math.round(d * 0.72); dst[p + 2] = Math.round(d * 0.2); dst[p + 3] = 255;
+            }
+          }
+          ctx.putImageData(imgData, 0, 0);
+          if (showOverlay && ctxData.biggestBox) {
+            const b = ctxData.biggestBox;
+            ctx.save();
+            ctx.strokeStyle = '#ef4444';
+            ctx.lineWidth = 2.5;
+            ctx.strokeRect(b.minX - 2, b.minY - 2, b.w + 4, b.h + 4);
+            ctx.restore();
+          }
+          return;
+        }
+
+        // Build annotated product frame on imgData first
+        for (let i = 0, p = 0; i < W * H; i++, p += 4) {
+          if (showOverlay && mask[i]) {
+            dst[p] = Math.min(255, Math.round(src[p] * 0.35 + 239 * 0.65));
+            dst[p + 1] = Math.round(src[p + 1] * 0.25);
+            dst[p + 2] = Math.round(src[p + 2] * 0.25);
+            dst[p + 3] = 255;
+          } else {
+            dst[p] = src[p];
+            dst[p + 1] = src[p + 1];
+            dst[p + 2] = src[p + 2];
+            dst[p + 3] = 255;
+          }
+        }
+
+        if (mode === 'side_by_side' && baseGray) {
+          ctx.fillStyle = '#0f172a';
+          ctx.fillRect(0, 0, W, H);
+
+          // Left half: Golden Reference (or Local Smooth Baseline)
+          const refImg = offCtx.createImageData(W, H);
+          const rd = refImg.data;
+          for (let i = 0, p = 0; i < W * H; i++, p += 4) {
+            const v = baseGray[i];
+            rd[p] = v; rd[p + 1] = v; rd[p + 2] = v; rd[p + 3] = 255;
+          }
+          offCtx.putImageData(refImg, 0, 0);
+          ctx.drawImage(offCanvas, 0, 0, W, H, 6, 118, 308, 231);
+
+          // Right half: Annotated Product
+          offCtx.putImageData(imgData, 0, 0);
+          ctx.drawImage(offCanvas, 0, 0, W, H, 326, 118, 308, 231);
+
+          if (showOverlay && ctxData.biggestBox) {
+            const b = ctxData.biggestBox;
+            const sx = 308 / W, sy = 231 / H;
+            ctx.strokeStyle = '#ef4444';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(326 + b.minX * sx, 118 + b.minY * sy, b.w * sx, b.h * sy);
+          }
+
+          ctx.fillStyle = '#e2e8f0';
+          ctx.font = '600 13px monospace';
+          ctx.fillText(ctxData.refObj ? `GOLDEN REF: ${ctxData.refObj.part}` : 'LOCAL SMOOTH BASELINE', 8, 106);
+          ctx.fillText(`PRODUCT: ${ctxData.unit.verdict} (${ctxData.unit.biggestBlobPx} px)`, 328, 106);
+          return;
+        }
+
+        ctx.putImageData(imgData, 0, 0);
+
+        if (showOverlay && ctxData.biggestBox) {
+          const b = ctxData.biggestBox;
+          ctx.save();
+          ctx.strokeStyle = '#ef4444';
+          ctx.lineWidth = 2.5;
+          ctx.strokeRect(b.minX - 2, b.minY - 2, b.w + 4, b.h + 4);
+          ctx.fillStyle = '#ef4444';
+          ctx.font = '600 12px monospace';
+          const tagY = b.minY > 20 ? b.minY - 6 : b.maxY + 14;
+          ctx.fillText(`max blob ${ctxData.unit.biggestBlobPx} px`, b.minX, tagY);
+          ctx.restore();
+        }
+      }
+
+      function renderLatestResultCard() {
+        const ctxData = appState.latestUnitContext;
+        if (!ctxData) {
+          el.resultEmpty.style.display = 'block';
+          el.resultBody.style.display = 'none';
+          el.resultViewTabs.style.display = 'none';
+          el.resultUnitBadge.textContent = 'No unit inspected yet';
+          return;
+        }
+        el.resultEmpty.style.display = 'none';
+        el.resultBody.style.display = 'block';
+        el.resultViewTabs.style.display = 'inline-flex';
+        renderResultCanvas();
+
+        const u = ctxData.unit;
+        el.resultUnitBadge.textContent = `${u.unitId} · ${u.file}`;
+
+        const isQuar = u.decision === 'QUARANTINE';
+        el.resVerdictBanner.className = 'verdict-banner ' + (isQuar ? 'verdict-quarantine' : 'verdict-pass');
+        el.resBannerHeadline.textContent = isQuar
+          ? `QUARANTINE — ${u.isDefect ? 'DEFECT DETECTED' : 'HIGH DRIFT RISK'}`
+          : 'PASS — GOOD PART';
+        el.resModeTag.textContent = u.inspectionMode === 'golden_reference'
+          ? `Golden Reference Match (${u.part})`
+          : 'Single-Photo Surface Check (no golden reference loaded)';
+
+        // Show 1-click "Use as Golden Reference" bar if inspected without a golden reference
+        if (u.inspectionMode !== 'golden_reference') {
+          el.promoteRefPart.innerHTML = appState.parts.map((p) =>
+            `<option value="${escapeHtml(p)}" ${p === u.part ? 'selected' : ''}>${escapeHtml(p)}</option>`
+          ).join('');
+          el.promoteRefBar.classList.add('visible');
+        } else {
+          el.promoteRefBar.classList.remove('visible');
+        }
+
+        el.resPart.textContent = `${u.part} (${u.inspectionMode === 'golden_reference' ? (u.autoDetected ? 'auto' : 'manual') : 'no-ref'})`;
+        el.resVerdict.innerHTML = u.isDefect
+          ? `<span style="color:var(--danger); font-weight:700;">DEFECT (${u.biggestBlobPx} px)</span>`
+          : `<span style="color:var(--ok); font-weight:700;">GOOD (${u.biggestBlobPx} px)</span>`;
+        el.resProb.textContent = `${(u.probability * 100).toFixed(1)}%`;
+        el.resDefectType.textContent = u.likelyDefectType;
+        el.resRisk.textContent = u.risk.toFixed(3);
+        el.resChangedPct.textContent = `${(u.changedFraction * 100).toFixed(2)}%`;
+        el.resDecision.className = isQuar ? 'chip chip-danger' : 'chip chip-ok';
+        el.resDecision.textContent = u.decision;
+        el.resUnitId.textContent = u.unitId;
+        el.resHash.textContent = shortHash(u.hash);
+        el.resHash.title = u.hash;
+        el.resReason.innerHTML = `<strong>Decision reason:</strong> ${escapeHtml(u.reason)}`;
+      }
+
+      function renderKPIs() {
+        const n = appState.units.length;
+        if (n === 0) {
+          el.kpiEmpty.style.display = 'block';
+          el.kpiGrid.style.display = 'none';
+          return;
+        }
+        el.kpiEmpty.style.display = 'none';
+        el.kpiGrid.style.display = 'grid';
+
+        const latest = appState.units[n - 1];
+        const yieldPct = ((appState.passCount / n) * 100).toFixed(1);
+        const defectPct = ((appState.defectCount / n) * 100).toFixed(1);
+        const exposedTotal = appState.units.filter((u) => u.exposed).length;
+        const sampleRate = appState.machineState === 'TRIAL' || appState.machineState === 'FAULT' ? 1
+          : (latest.maxZ >= SETTINGS.WARN_Z || appState.exposureWindow) ? 3 : 10;
+
+        el.kpiTotal.textContent = n;
+        el.kpiSampling.textContent = `Hardware sample rate: 1 in ${sampleRate}`;
+        el.kpiPassed.textContent = appState.passCount;
+        el.kpiYield.textContent = `Yield: ${yieldPct}%`;
+        el.kpiQuarantined.textContent = appState.quarantineCount;
+        el.kpiExposedCount.textContent = `${exposedTotal} exposed`;
+        el.kpiDefects.textContent = appState.defectCount;
+        el.kpiDefectRate.textContent = `${defectPct}% defect rate`;
+        el.kpiWindows.textContent = appState.exposureWindowsCount;
+        el.kpiWindowStatus.textContent = appState.exposureWindow
+          ? `Open (${appState.exposureWindow.unitsInside} inside)`
+          : 'Closed';
+        el.kpiRisk.textContent = latest.risk.toFixed(3);
+        el.kpiRisk.style.color = latest.risk >= SETTINGS.QUARANTINE_RISK ? 'var(--danger)' : 'var(--text-primary)';
+        el.kpiDrift.textContent = `Max z: ${latest.maxZ.toFixed(2)}`;
+      }
+
+      function renderMachineStateUI() {
+        const s = appState.machineState;
+        const chipCls = s === 'FAULT' ? 'chip-danger'
+          : (s === 'AWAIT_SUPERVISOR' || s === 'RECOVERY') ? 'chip-warn'
+          : s === 'RUNNING' ? 'chip-ok'
+          : s === 'LOCKED' ? 'chip-neutral' : 'chip-info';
+        el.stateChip.className = `chip ${chipCls}`;
+        el.stateChip.textContent = `STATE: ${s}`;
+
+        const nodes = el.stateTracker.querySelectorAll('.state-node');
+        nodes.forEach((node) => {
+          const st = node.dataset.state;
+          node.className = 'state-node';
+          if (st === 'LEARNING') {
+            const count = Math.min(SETTINGS.LEARN_UNITS, appState.learningSamples.vibration.length);
+            node.textContent = `LEARNING (${count}/${SETTINGS.LEARN_UNITS})`;
+          } else if (st === 'RECOVERY') {
+            node.textContent = `RECOVERY (${appState.recoveryCleanCount}/${SETTINGS.RECOVERY_CLEAN_UNITS})`;
+          } else if (st === 'TRIAL') {
+            const done = SETTINGS.TRIAL_UNITS - appState.trialRemaining;
+            node.textContent = `TRIAL (${Math.max(0, done)}/${SETTINGS.TRIAL_UNITS})`;
+          }
+          if (st === s) {
+            const activeCls = s === 'FAULT' ? 'active-danger'
+              : (s === 'AWAIT_SUPERVISOR' || s === 'RECOVERY') ? 'active-warn'
+              : s === 'RUNNING' ? 'active-normal' : 'active-info';
+            node.classList.add(activeCls);
+          }
+        });
+
+        // Control button availability
+        el.btnStartLine.disabled = s !== 'LOCKED';
+        el.btnHoldApprove.disabled = s !== 'AWAIT_SUPERVISOR' || appState.estopActive;
+        el.btnEstop.textContent = appState.estopActive ? 'Release E-Stop' : 'E-Stop';
+        el.btnEstop.className = appState.estopActive ? 'btn btn-warn btn-sm' : 'btn btn-danger btn-sm';
+
+        // Detail subtitle
+        if (s === 'LOCKED') el.stateDetailText.textContent = 'Press START or upload a photo to begin learning';
+        else if (s === 'LEARNING') el.stateDetailText.textContent = `Collecting Machine DNA baseline (${appState.learningSamples.vibration.length}/${SETTINGS.LEARN_UNITS})`;
+        else if (s === 'RUNNING') el.stateDetailText.textContent = appState.exposureWindow ? 'RUNNING with Exposure Window OPEN' : 'RUNNING nominal';
+        else if (s === 'FAULT') el.stateDetailText.textContent = appState.estopActive ? 'E-Stop latched — release E-Stop to enter recovery' : 'Fault tripped — monitoring for clean recovery';
+        else if (s === 'RECOVERY') el.stateDetailText.textContent = `Need ${SETTINGS.RECOVERY_CLEAN_UNITS} consecutive clean units (< z=2.0): ${appState.recoveryCleanCount}/${SETTINGS.RECOVERY_CLEAN_UNITS}`;
+        else if (s === 'AWAIT_SUPERVISOR') el.stateDetailText.textContent = 'Hold "Hold 3 s to approve restart" to begin 10-unit TRIAL';
+        else if (s === 'TRIAL') el.stateDetailText.textContent = `TRIAL 100% inspection: ${appState.trialRemaining} clean units remaining`;
+
+        // Fault button active highlight
+        document.querySelectorAll('.fault-btn').forEach((btn) => {
+          const active = appState.activeFaults.has(btn.dataset.fault);
+          btn.className = active ? 'btn btn-sm btn-danger fault-btn' : 'btn btn-sm fault-btn';
+        });
+      }
+
+      function renderMachineDNA() {
+        if (appState.units.length === 0) {
+          el.dnaEmpty.style.display = 'block';
+          el.dnaGrid.style.display = 'none';
+          el.dnaMaxZLabel.textContent = '';
+          return;
+        }
+        el.dnaEmpty.style.display = 'none';
+        el.dnaGrid.style.display = 'grid';
+
+        const latest = appState.units[appState.units.length - 1];
+        el.dnaMaxZLabel.textContent = appState.dnaMean
+          ? `Peak drift: z = ${latest.maxZ.toFixed(2)}`
+          : `Learning baseline: ${appState.learningSamples.vibration.length}/${SETTINGS.LEARN_UNITS}`;
+
+        el.dnaGrid.innerHTML = '';
+        for (const ch of SETTINGS.CHANNELS) {
+          const cfg = SETTINGS.BASELINES[ch];
+          const val = latest.sensors[ch];
+          const z = latest.zScores[ch];
+          const hist = appState.sensorHistory[ch];
+
+          const statusText = !appState.dnaMean ? 'LEARNING'
+            : z >= SETTINGS.FAULT_Z ? 'FAULT'
+            : z >= SETTINGS.WARN_Z ? 'WARNING' : 'NORMAL';
+          const statusColor = statusText === 'FAULT' ? 'var(--danger)'
+            : statusText === 'WARNING' ? 'var(--warn)'
+            : statusText === 'LEARNING' ? 'var(--info)' : 'var(--ok)';
+
+          // Sparkline SVG
+          const sw = 180, sh = 36;
+          let minV = Math.min(...hist), maxV = Math.max(...hist);
+          if (maxV - minV < cfg.minStd * 0.5) {
+            minV -= cfg.minStd * 0.5;
+            maxV += cfg.minStd * 0.5;
+          }
+          const pts = hist.map((v, idx) => {
+            const x = hist.length === 1 ? sw : (idx / (hist.length - 1)) * sw;
+            const y = sh - 4 - ((v - minV) / (maxV - minV)) * (sh - 8);
+            return `${x.toFixed(1)},${y.toFixed(1)}`;
+          }).join(' ');
+
+          // Z-bar mapped 0..7 -> 0..100% (marks at 3/7 = 42.8%, 5/7 = 71.4%)
+          const zPct = Math.min(100, (z / 7) * 100);
+
+          const card = document.createElement('div');
+          card.className = 'dna-channel';
+          card.innerHTML = `
+            <div class="dna-head">
+              <span>${cfg.label}</span>
+              <span class="mono" style="color:${statusColor};">${statusText}</span>
+            </div>
+            <div class="dna-reading">
+              <span class="dna-num">${val} <span style="font-size:12px; color:var(--text-muted); font-weight:500;">${cfg.unit}</span></span>
+              <span class="mono" style="font-size:12px; color:${statusColor};">z = ${z.toFixed(2)}</span>
+            </div>
+            <svg class="dna-spark" viewBox="0 0 ${sw} ${sh}" preserveAspectRatio="none">
+              <polyline fill="none" stroke="${statusColor}" stroke-width="1.8" points="${pts}" />
+            </svg>
+            <div class="zbar-wrap" title="z-score bar with marks at z=3 (WARNING) and z=5 (FAULT)">
+              <div class="zbar-fill" style="width:${zPct.toFixed(1)}%; background:${statusColor};"></div>
+              <div class="zbar-mark" style="left:${((3 / 7) * 100).toFixed(1)}%;" title="WARNING z=3"></div>
+              <div class="zbar-mark" style="left:${((5 / 7) * 100).toFixed(1)}%;" title="FAULT z=5"></div>
+            </div>
+            <div class="dna-meta">
+              <span>${appState.dnaMean ? 'μ ' + appState.dnaMean[ch].toFixed(2) : 'μ learning'}</span>
+              <span>${appState.dnaStd ? 'σ ' + appState.dnaStd[ch].toFixed(2) : 'min σ ' + cfg.minStd}</span>
+            </div>
+          `;
+          el.dnaGrid.appendChild(card);
+        }
+      }
+
+      function renderCharts() {
+        const units = appState.units;
+        if (units.length === 0) {
+          el.driftChartEmpty.style.display = 'block';
+          el.driftChartSvg.style.display = 'none';
+          el.riskChartEmpty.style.display = 'block';
+          el.riskChartSvg.style.display = 'none';
+          return;
+        }
+        el.driftChartEmpty.style.display = 'none';
+        el.driftChartSvg.style.display = 'block';
+        el.riskChartEmpty.style.display = 'none';
+        el.riskChartSvg.style.display = 'block';
+
+        // Window last 180 units if huge batch so SVG stays crisp
+        const slice = units.length > 180 ? units.slice(-180) : units;
+        const Wsvg = 600, Hsvg = 210;
+        const padL = 36, padR = 12, padT = 14, padB = 24;
+        const plotW = Wsvg - padL - padR;
+        const plotH = Hsvg - padT - padB;
+
+        // ---- Chart 1: Drift Score (maxZ) ----
+        const maxY = Math.max(7, ...slice.map((u) => u.maxZ + 0.5));
+        const yForZ = (z) => padT + plotH - (Math.min(maxY, z) / maxY) * plotH;
+        const xForI = (i) => slice.length === 1 ? padL + plotW * 0.5 : padL + (i / (slice.length - 1)) * plotW;
+
+        const yWarn = yForZ(SETTINGS.WARN_Z);
+        const yFault = yForZ(SETTINGS.FAULT_Z);
+        const barW = Math.max(2, plotW / Math.max(1, slice.length));
+
+        let exposedRects = '';
+        slice.forEach((u, i) => {
+          if (u.exposed) {
+            const x = slice.length === 1 ? padL : padL + (i / slice.length) * plotW;
+            exposedRects += `<rect x="${x.toFixed(1)}" y="${padT}" width="${barW.toFixed(1)}" height="${plotH}" fill="rgba(217, 119, 6, 0.14)" />`;
+          }
+        });
+
+        const linePts = slice.map((u, i) => `${xForI(i).toFixed(1)},${yForZ(u.maxZ).toFixed(1)}`).join(' ');
+        const dots = slice.length <= 60 ? slice.map((u, i) => {
+          const c = u.maxZ >= SETTINGS.FAULT_Z ? 'var(--danger)' : u.maxZ >= SETTINGS.WARN_Z ? 'var(--warn)' : 'var(--accent)';
+          return `<circle cx="${xForI(i).toFixed(1)}" cy="${yForZ(u.maxZ).toFixed(1)}" r="3" fill="${c}"><title>${u.unitId}: z=${u.maxZ}</title></circle>`;
+        }).join('') : '';
+
+        el.driftChartSvg.innerHTML = `
+          <rect x="${padL}" y="${padT}" width="${plotW}" height="${(yFault - padT).toFixed(1)}" fill="rgba(220, 38, 38, 0.10)" />
+          <rect x="${padL}" y="${yFault.toFixed(1)}" width="${plotW}" height="${(yWarn - yFault).toFixed(1)}" fill="rgba(217, 119, 6, 0.10)" />
+          ${exposedRects}
+          <line x1="${padL}" y1="${yWarn.toFixed(1)}" x2="${Wsvg - padR}" y2="${yWarn.toFixed(1)}" stroke="var(--warn)" stroke-dasharray="4 3" stroke-width="1.2" />
+          <line x1="${padL}" y1="${yFault.toFixed(1)}" x2="${Wsvg - padR}" y2="${yFault.toFixed(1)}" stroke="var(--danger)" stroke-dasharray="4 3" stroke-width="1.2" />
+          <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${padT + plotH}" stroke="var(--border-strong)" stroke-width="1" />
+          <line x1="${padL}" y1="${padT + plotH}" x2="${Wsvg - padR}" y2="${padT + plotH}" stroke="var(--border-strong)" stroke-width="1" />
+          <text x="6" y="${yFault + 4}" font-size="10" fill="var(--danger)" font-family="monospace">z=5</text>
+          <text x="6" y="${yWarn + 4}" font-size="10" fill="var(--warn)" font-family="monospace">z=3</text>
+          <text x="6" y="${padT + plotH}" font-size="10" fill="var(--text-muted)" font-family="monospace">0</text>
+          <text x="${padL}" y="${Hsvg - 6}" font-size="10" fill="var(--text-muted)" font-family="monospace">${slice[0].unitId}</text>
+          <text x="${Wsvg - padR - 42}" y="${Hsvg - 6}" font-size="10" fill="var(--text-muted)" font-family="monospace">${slice[slice.length - 1].unitId}</text>
+          <polyline fill="none" stroke="var(--accent)" stroke-width="2" points="${linePts}" />
+          ${dots}
+        `;
+
+        // ---- Chart 2: Risk Score Bars ----
+        const yThresh = padT + plotH - SETTINGS.QUARANTINE_RISK * plotH;
+        const gap = slice.length > 80 ? 0.5 : 2;
+        const bw = Math.max(1.5, (plotW / slice.length) - gap);
+        let bars = '';
+        slice.forEach((u, i) => {
+          const x = padL + i * (plotW / slice.length);
+          const bh = Math.max(1, u.risk * plotH);
+          const y = padT + plotH - bh;
+          const fill = u.decision === 'QUARANTINE' ? 'var(--danger)' : (u.exposed ? 'var(--warn)' : 'var(--ok)');
+          bars += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" fill="${fill}" rx="1"><title>${u.unitId}: risk=${u.risk} (${u.decision})</title></rect>`;
+        });
+
+        el.riskChartSvg.innerHTML = `
+          <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${padT + plotH}" stroke="var(--border-strong)" stroke-width="1" />
+          <line x1="${padL}" y1="${padT + plotH}" x2="${Wsvg - padR}" y2="${padT + plotH}" stroke="var(--border-strong)" stroke-width="1" />
+          ${bars}
+          <line x1="${padL}" y1="${yThresh.toFixed(1)}" x2="${Wsvg - padR}" y2="${yThresh.toFixed(1)}" stroke="var(--danger)" stroke-dasharray="5 3" stroke-width="1.4" />
+          <text x="4" y="${yThresh + 4}" font-size="10" fill="var(--danger)" font-family="monospace">0.45</text>
+          <text x="4" y="${padT + 8}" font-size="10" fill="var(--text-muted)" font-family="monospace">1.00</text>
+          <text x="4" y="${padT + plotH}" font-size="10" fill="var(--text-muted)" font-family="monospace">0.00</text>
+          <text x="${padL}" y="${Hsvg - 6}" font-size="10" fill="var(--text-muted)" font-family="monospace">${slice[0].unitId}</text>
+          <text x="${Wsvg - padR - 42}" y="${Hsvg - 6}" font-size="10" fill="var(--text-muted)" font-family="monospace">${slice[slice.length - 1].unitId}</text>
+        `;
+      }
+
+      function renderBins() {
+        if (appState.units.length === 0) {
+          el.binsEmpty.style.display = 'block';
+          el.binsBody.style.display = 'none';
+          return;
+        }
+        el.binsEmpty.style.display = 'none';
+        el.binsBody.style.display = 'grid';
+
+        el.binPassCount.textContent = appState.passCount;
+        el.binQuarCount.textContent = appState.quarantineCount;
+
+        const qUnits = appState.units.filter((u) => u.decision === 'QUARANTINE').slice(-12).reverse();
+        if (qUnits.length === 0) {
+          el.quarantineThumbs.innerHTML = '<span style="font-size:12px; color:var(--text-muted);">No quarantined units yet.</span>';
+          return;
+        }
+        el.quarantineThumbs.innerHTML = '';
+        for (const u of qUnits) {
+          const card = document.createElement('div');
+          card.className = 'q-thumb-card';
+          card.innerHTML = `
+            <img src="${u.thumbUrl}" alt="${escapeHtml(u.unitId)}" />
+            <div class="q-thumb-cap">${escapeHtml(u.unitId)} · ${escapeHtml(u.part)}</div>
+          `;
+          card.addEventListener('click', () => openUnitDetailModal(u));
+          el.quarantineThumbs.appendChild(card);
+        }
+      }
+
+      function renderUnitsTable() {
+        if (appState.units.length === 0) {
+          el.unitsEmpty.style.display = 'block';
+          el.unitsTableWrap.style.display = 'none';
+          el.tableMeta.textContent = '0 units';
+          return;
+        }
+        el.unitsEmpty.style.display = 'none';
+        el.unitsTableWrap.style.display = 'block';
+
+        const filter = el.filterUnits.value;
+        const query = el.searchUnits.value.trim().toLowerCase();
+
+        const matched = [];
+        for (let i = appState.units.length - 1; i >= 0; i--) {
+          const u = appState.units[i];
+          if (filter === 'pass' && u.decision !== 'PASS') continue;
+          if (filter === 'quarantine' && u.decision !== 'QUARANTINE') continue;
+          if (filter === 'defect' && !u.isDefect) continue;
+          if (filter === 'exposed' && !u.exposed) continue;
+          if (query) {
+            const hay = `${u.unitId} ${u.part} ${u.file} ${u.verdict} ${u.decision}`.toLowerCase();
+            if (!hay.includes(query)) continue;
+          }
+          matched.push(u);
+          if (matched.length >= SETTINGS.TABLE_DISPLAY_LIMIT) break;
+        }
+
+        el.tableMeta.textContent = `Showing ${matched.length} of ${appState.units.length} units (newest first)`;
+        el.unitsTbody.innerHTML = '';
+        for (const u of matched) {
+          const tr = document.createElement('tr');
+          const expHtml = u.exposed
+            ? `<span style="color:var(--warn); font-weight:600;">${u.retroExposed ? 'Exposed - Re-inspect' : 'Exposed'}</span>`
+            : `<span style="color:var(--text-muted);">No</span>`;
+          tr.innerHTML = `
+            <td class="mono">${formatTime(u.time)}</td>
+            <td class="mono" style="font-weight:600;">${escapeHtml(u.unitId)}</td>
+            <td class="mono">${escapeHtml(u.part)}</td>
+            <td style="font-weight:600; color:${u.isDefect ? 'var(--danger)' : 'var(--ok)'};">${u.verdict}</td>
+            <td class="num-col">${u.risk.toFixed(3)}</td>
+            <td style="font-weight:700; color:${u.decision === 'QUARANTINE' ? 'var(--danger)' : 'var(--ok)'};">${u.decision}</td>
+            <td>${expHtml}</td>
+          `;
+          tr.addEventListener('click', () => openUnitDetailModal(u));
+          el.unitsTbody.appendChild(tr);
+        }
+      }
+
+      function renderAccuracyPanel() {
+        if (!appState.labelsCount || appState.units.length === 0) {
+          el.accuracyPanel.style.display = 'none';
+          return;
+        }
+
+        let tp = 0, tn = 0, fp = 0, fn = 0;
+        const byPart = Object.create(null);
+        const missed = [];
+        const falseAlarms = [];
+
+        for (const u of appState.units) {
+          const lbl = lookupLabelForFile(u.file);
+          if (!lbl) continue;
+          const truthDefect = lbl.label.toUpperCase() !== 'GOOD';
+          const predDefect = u.isDefect;
+          const partKey = lbl.part || u.part;
+          if (!byPart[partKey]) byPart[partKey] = { tp: 0, tn: 0, fp: 0, fn: 0, total: 0 };
+          byPart[partKey].total++;
+
+          if (truthDefect && predDefect) { tp++; byPart[partKey].tp++; }
+          else if (!truthDefect && !predDefect) { tn++; byPart[partKey].tn++; }
+          else if (!truthDefect && predDefect) {
+            fp++; byPart[partKey].fp++;
+            falseAlarms.push({ u, lbl });
+          } else {
+            fn++; byPart[partKey].fn++;
+            missed.push({ u, lbl });
+          }
+        }
+
+        const matchedTotal = tp + tn + fp + fn;
+        if (matchedTotal === 0) {
+          el.accuracyPanel.style.display = 'block';
+          el.accuracySubtitle.textContent = `labels.csv loaded (${appState.labelsCount} entries), 0 uploaded photos matched by filename yet`;
+          el.accuracyMetricsGrid.innerHTML = '';
+          el.perPartBody.innerHTML = '';
+          el.missedThumbs.innerHTML = '';
+          el.falseAlarmThumbs.innerHTML = '';
+          return;
+        }
+
+        el.accuracyPanel.style.display = 'block';
+        el.accuracySubtitle.textContent = `Evaluated ${matchedTotal} matched units against labels.csv`;
+
+        const acc = (tp + tn) / matchedTotal;
+        const prec = (tp + fp) > 0 ? tp / (tp + fp) : 0;
+        const rec = (tp + fn) > 0 ? tp / (tp + fn) : 0;
+        const f1 = (prec + rec) > 0 ? (2 * prec * rec) / (prec + rec) : 0;
+        const fpr = (fp + tn) > 0 ? fp / (fp + tn) : 0;
+
+        const metricCards = [
+          ['Accuracy', (acc * 100).toFixed(1) + '%'],
+          ['Precision', (prec * 100).toFixed(1) + '%'],
+          ['Recall', (rec * 100).toFixed(1) + '%'],
+          ['F1 Score', (f1 * 100).toFixed(1) + '%'],
+          ['False-Alarm Rate', (fpr * 100).toFixed(1) + '%'],
+          ['Missed Defects (FN)', `${fn} / ${tp + fn}`]
+        ];
+        el.accuracyMetricsGrid.innerHTML = metricCards.map(([k, v]) => `
+          <div class="metric-cell">
+            <div class="kv-label">${k}</div>
+            <div class="kv-val mono" style="font-size:17px;">${v}</div>
+          </div>
+        `).join('');
+
+        el.cmTN.textContent = `${tn} (TN)`;
+        el.cmFP.textContent = `${fp} (FP)`;
+        el.cmFN.textContent = `${fn} (FN)`;
+        el.cmTP.textContent = `${tp} (TP)`;
+
+        el.perPartBody.innerHTML = Object.entries(byPart).map(([part, s]) => {
+          const pAcc = s.total > 0 ? ((s.tp + s.tn) / s.total) * 100 : 0;
+          const pP = (s.tp + s.fp) > 0 ? s.tp / (s.tp + s.fp) : 0;
+          const pR = (s.tp + s.fn) > 0 ? s.tp / (s.tp + s.fn) : 0;
+          const pF1 = (pP + pR) > 0 ? (2 * pP * pR) / (pP + pR) : 0;
+          return `
+            <tr>
+              <td class="mono" style="font-weight:600;">${escapeHtml(part)}</td>
+              <td class="num-col">${s.total}</td>
+              <td class="num-col">${s.tp}</td>
+              <td class="num-col">${s.tn}</td>
+              <td class="num-col">${s.fp}</td>
+              <td class="num-col">${s.fn}</td>
+              <td class="num-col">${pAcc.toFixed(1)}%</td>
+              <td class="num-col">${(pF1 * 100).toFixed(1)}%</td>
+            </tr>
+          `;
+        }).join('');
+
+        const renderErrThumbs = (container, list, emptyMsg) => {
+          if (!list.length) {
+            container.innerHTML = `<span style="font-size:12px; color:var(--text-muted);">${emptyMsg}</span>`;
+            return;
+          }
+          container.innerHTML = '';
+          for (const item of list.slice(0, 24)) {
+            const card = document.createElement('div');
+            card.className = 'q-thumb-card';
+            card.innerHTML = `
+              <img src="${item.u.thumbUrl}" alt="${escapeHtml(item.u.file)}" />
+              <div class="q-thumb-cap" title="${escapeHtml(item.u.file)} · truth: ${escapeHtml(item.lbl.label)}">${escapeHtml(item.u.unitId)} (${escapeHtml(item.lbl.label)})</div>
+            `;
+            card.addEventListener('click', () => openUnitDetailModal(item.u));
+            container.appendChild(card);
+          }
+        };
+        renderErrThumbs(el.missedThumbs, missed, 'Zero missed defects.');
+        renderErrThumbs(el.falseAlarmThumbs, falseAlarms, 'Zero false alarms.');
+      }
+
+      async function verifyEvidenceChain() {
+        await appState.logQueue;
+        const chain = appState.evidenceChain;
+        if (chain.length === 0) {
+          appState.chainValid = true;
+          appState.brokenIndex = -1;
+          el.chainChip.className = 'chip chip-neutral';
+          el.chainChip.textContent = 'CHAIN: EMPTY';
+          return { valid: true, brokenIndex: -1 };
+        }
+
+        let expectedPrev = '0'.repeat(64);
+        for (let i = 0; i < chain.length; i++) {
+          const rec = chain[i];
+          const recomputed = await sha256Hex(JSON.stringify({
+            time: rec.time,
+            type: rec.type,
+            data: rec.data,
+            prev: rec.prev
+          }));
+          if (rec.prev !== expectedPrev || rec.hash !== recomputed) {
+            appState.chainValid = false;
+            appState.brokenIndex = i;
+            el.chainChip.className = 'chip chip-danger';
+            el.chainChip.textContent = `CHAIN: BROKEN (#${i + 1})`;
+            return { valid: false, brokenIndex: i };
+          }
+          expectedPrev = rec.hash;
+        }
+        appState.chainValid = true;
+        appState.brokenIndex = -1;
+        el.chainChip.className = 'chip chip-ok';
+        el.chainChip.textContent = `CHAIN: VALID (${chain.length})`;
+        return { valid: true, brokenIndex: -1 };
+      }
+
+      function renderTimelineAndChain() {
+        const hasActivity = appState.units.length > 0 || appState.evidenceChain.length > 0;
+        if (!hasActivity) {
+          el.timelineEmpty.style.display = 'block';
+          el.timelineList.style.display = 'none';
+          el.chainEmpty.style.display = 'block';
+          el.chainBlocks.style.display = 'none';
+          el.chainSummary.textContent = '0 blocks recorded';
+          el.btnExportCsv.disabled = true;
+          el.btnExportJson.disabled = true;
+          el.btnPrintReport.disabled = true;
+          return;
+        }
+
+        el.btnExportCsv.disabled = appState.units.length === 0;
+        el.btnExportJson.disabled = appState.evidenceChain.length === 0;
+        el.btnPrintReport.disabled = appState.units.length === 0;
+
+        el.timelineEmpty.style.display = 'none';
+        el.timelineList.style.display = 'flex';
+        el.timelineList.innerHTML = appState.timeline.slice(0, 60).map((ev) => {
+          const clr = ev.level === 'danger' ? 'var(--danger)'
+            : ev.level === 'warn' ? 'var(--warn)'
+            : ev.level === 'ok' ? 'var(--ok)' : 'var(--info)';
+          return `
+            <div class="timeline-item">
+              <div style="display:flex; justify-content:space-between; gap:8px;">
+                <strong style="color:${clr};">${escapeHtml(ev.title)}</strong>
+                <span class="mono" style="color:var(--text-muted); font-size:11px;">${formatTime(ev.time)}</span>
+              </div>
+              <div style="color:var(--text-secondary); margin-top:2px;">${escapeHtml(ev.detail)}</div>
+            </div>
+          `;
+        }).join('');
+
+        el.chainEmpty.style.display = 'none';
+        el.chainBlocks.style.display = 'flex';
+        const chain = appState.evidenceChain;
+        el.chainSummary.textContent = `${chain.length} SHA-256 linked blocks · ${appState.chainValid ? 'Integrity Verified' : 'BROKEN AT BLOCK #' + (appState.brokenIndex + 1)}`;
+
+        const startIdx = Math.max(0, chain.length - SETTINGS.CHAIN_DISPLAY_LIMIT);
+        const slice = chain.slice(startIdx);
+        el.chainBlocks.innerHTML = '';
+
+        slice.forEach((rec, localIdx) => {
+          const globalIdx = startIdx + localIdx;
+          const isBroken = !appState.chainValid && globalIdx >= appState.brokenIndex;
+          const blk = document.createElement('div');
+          blk.className = 'chain-block' + (isBroken ? ' broken' : '');
+          blk.innerHTML = `
+            <div style="display:flex; justify-content:space-between; font-weight:700;">
+              <span class="mono">#${globalIdx + 1} · ${escapeHtml(rec.type)}</span>
+              <span class="mono" style="color:${isBroken ? 'var(--danger)' : 'var(--ok)'};">${isBroken ? 'BROKEN' : 'OK'}</span>
+            </div>
+            <div class="mono" style="color:var(--text-muted);">prev: ${shortHash(rec.prev)}</div>
+            <div class="mono">hash: ${shortHash(rec.hash)}</div>
+            <div style="color:var(--text-secondary); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(JSON.stringify(rec.data))}</div>
+          `;
+          el.chainBlocks.appendChild(blk);
+          if (localIdx < slice.length - 1) {
+            const arrow = document.createElement('div');
+            arrow.className = 'chain-link-arrow';
+            arrow.textContent = '->';
+            el.chainBlocks.appendChild(arrow);
+          }
+        });
+      }
+
+      function updateHeaderMeta() {
+        const refCount = Object.keys(appState.references).length;
+        const unitCount = appState.units.length;
+        el.headerSummaryMeta.textContent = `${refCount} references · ${unitCount} units · ${appState.labelsCount} labels`;
+      }
+
+      function openUnitDetailModal(u) {
+        el.modalTitle.textContent = `Unit ${u.unitId} — Product-to-Machine Evidence`;
+        el.modalSubtitle.textContent = `${u.file} · ${new Date(u.time).toLocaleString()}`;
+        const truth = lookupLabelForFile(u.file);
+
+        el.modalContent.innerHTML = `
+          <div class="modal-body-grid">
+            <div>
+              <img src="${u.thumbUrl}" alt="${escapeHtml(u.unitId)}" style="width:100%; border-radius:6px; border:1px solid var(--border-hairline); display:block;" />
+              <div style="margin-top:8px; font-size:12px;">
+                <div><strong>Decision:</strong> <span style="color:${u.decision === 'QUARANTINE' ? 'var(--danger)' : 'var(--ok)'}; font-weight:700;">${u.decision}</span></div>
+                <div><strong>Exposed:</strong> ${u.exposed ? (u.retroExposed ? 'Yes (retroactive re-inspect)' : 'Yes (during window)') : 'No'}</div>
+                ${truth ? `<div><strong>Ground Truth:</strong> ${escapeHtml(truth.label)} (${escapeHtml(truth.severity || 'n/a')})</div>` : ''}
+              </div>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:10px;">
+              <div class="result-kv" style="margin-top:0; padding-top:0; border-top:none;">
+                <div><div class="kv-label">Part Type</div><div class="kv-val mono">${escapeHtml(u.part)}</div></div>
+                <div><div class="kv-label">Vision Verdict</div><div class="kv-val">${u.verdict} (${u.biggestBlobPx} px)</div></div>
+                <div><div class="kv-label">Defect Probability</div><div class="kv-val mono">${(u.probability * 100).toFixed(1)}%</div></div>
+                <div><div class="kv-label">Likely Defect (estimate)</div><div class="kv-val">${escapeHtml(u.likelyDefectType)}</div></div>
+                <div><div class="kv-label">Risk Score</div><div class="kv-val mono">${u.risk.toFixed(3)}</div></div>
+                <div><div class="kv-label">Peak Drift (max z)</div><div class="kv-val mono">${u.maxZ.toFixed(2)}</div></div>
+              </div>
+              <div class="reason-box"><strong>Reason:</strong> ${escapeHtml(u.reason)}</div>
+              <div>
+                <div class="kv-label" style="margin-bottom:4px;">Machine Sensor Snapshot &amp; z-scores</div>
+                <table style="border:1px solid var(--border-hairline);">
+                  <thead>
+                    <tr><th>Channel</th><th class="num-col">Reading</th><th class="num-col">z-score</th></tr>
+                  </thead>
+                  <tbody>
+                    ${SETTINGS.CHANNELS.map((ch) => `
+                      <tr>
+                        <td>${SETTINGS.BASELINES[ch].label}</td>
+                        <td class="num-col">${u.sensors[ch]} ${SETTINGS.BASELINES[ch].unit}</td>
+                        <td class="num-col">${u.zScores[ch].toFixed(2)}</td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>
+              <div style="font-size:11.5px;">
+                <div class="kv-label">SHA-256 Record Hash</div>
+                <div class="mono" style="word-break:break-all; background:var(--bg-subtle); padding:6px 8px; border-radius:4px; margin-top:2px;">${escapeHtml(u.hash)}</div>
+              </div>
+            </div>
+          </div>
+        `;
+        el.unitModal.classList.add('open');
+      }
+
+      /* =====================================================================
+         10. EVENT HANDLERS & INTERACTIVE CONTROLS
+         ===================================================================== */
+      // Theme Toggle
+      el.btnTheme.addEventListener('click', () => {
+        const isDark = document.documentElement.classList.toggle('dark');
+        el.btnTheme.textContent = isDark ? 'Light mode' : 'Dark mode';
+      });
+
+      // Live Clock
+      const tickClock = () => {
+        el.clockDisplay.textContent = new Date().toLocaleTimeString();
+      };
+      tickClock();
+      setInterval(tickClock, 1000);
+
+      // Hardware Mapping Toggle
+      el.btnToggleHwMap.addEventListener('click', () => {
+        el.hwMapPanel.style.display = el.hwMapPanel.style.display === 'none' ? 'block' : 'none';
+      });
+      el.btnCloseHwMap.addEventListener('click', () => {
+        el.hwMapPanel.style.display = 'none';
+      });
+
+      // Reference Uploads & Add Part
+      el.btnUploadRefs.addEventListener('click', () => {
+        el.inputRefs.value = '';
+        el.inputRefs.click();
+      });
+      el.inputRefs.addEventListener('change', async (e) => {
+        for (const f of e.target.files) {
+          await registerReferenceFile(f);
+        }
+        renderReferenceLibrary();
+        renderTimelineAndChain();
+      });
+      el.inputSingleRef.addEventListener('change', async (e) => {
+        const file = e.target.files[0];
+        if (file && appState.pendingSingleRefPart) {
+          await registerReferenceFile(file, appState.pendingSingleRefPart);
+          appState.pendingSingleRefPart = null;
+          renderReferenceLibrary();
+          renderTimelineAndChain();
+        }
+      });
+      el.btnAddPart.addEventListener('click', () => {
+        const val = el.newPartInput.value.trim().toLowerCase().replace(/[^a-z0-9_]+/g, '_').replace(/^_+|_+$/g, '');
+        if (!val) return;
+        if (!appState.parts.includes(val)) appState.parts.push(val);
+        el.newPartInput.value = '';
+        renderReferenceLibrary();
+      });
+
+      // Labels.csv upload
+      el.btnUploadLabels.addEventListener('click', () => {
+        el.inputLabels.value = '';
+        el.inputLabels.click();
+      });
+      el.inputLabels.addEventListener('change', async (e) => {
+        const file = e.target.files[0];
+        if (file) await loadLabelsCsvFile(file);
+      });
+
+      // Photo Dropzone & File Picker
+      el.dropzone.addEventListener('click', () => {
+        el.inputPhotos.value = '';
+        el.inputPhotos.click();
+      });
+      el.dropzone.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          el.inputPhotos.click();
+        }
+      });
+      el.dropzone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        el.dropzone.classList.add('drag-over');
+      });
+      el.dropzone.addEventListener('dragleave', () => {
+        el.dropzone.classList.remove('drag-over');
+      });
+      el.dropzone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        el.dropzone.classList.remove('drag-over');
+        handlePhotoBatch(e.dataTransfer.files);
+      });
+      el.inputPhotos.addEventListener('change', (e) => {
+        handlePhotoBatch(e.target.files);
+      });
+
+      // Webcam Capture
+      el.btnStartCam.addEventListener('click', async () => {
+        try {
+          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            addTimelineEvent('Camera Unavailable', 'Browser getUserMedia API not available here.', 'warn');
+            renderTimelineAndChain();
+            return;
+          }
+          let stream;
+          try {
+            stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+          } catch (_) {
+            stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+          }
+          appState.cameraStream = stream;
+          el.cameraVideo.srcObject = stream;
+          el.cameraStage.classList.add('active');
+          el.btnCaptureCam.disabled = false;
+          el.btnStopCam.disabled = false;
+          el.btnStartCam.disabled = true;
+        } catch (err) {
+          addTimelineEvent('Camera Error', err.message || 'Permission denied', 'danger');
+          renderTimelineAndChain();
+        }
+      });
+
+      el.btnStopCam.addEventListener('click', () => {
+        if (appState.cameraStream) {
+          appState.cameraStream.getTracks().forEach((t) => t.stop());
+          appState.cameraStream = null;
+        }
+        el.cameraVideo.srcObject = null;
+        el.cameraStage.classList.remove('active');
+        el.btnCaptureCam.disabled = true;
+        el.btnStopCam.disabled = true;
+        el.btnStartCam.disabled = false;
+      });
+
+      el.btnCaptureCam.addEventListener('click', async () => {
+        if (!appState.cameraStream) return;
+        // Trigger ring-light flash animation
+        el.ringFlash.classList.remove('flash');
+        void el.ringFlash.offsetWidth;
+        el.ringFlash.classList.add('flash');
+
+        const name = `webcam_${new Date().toISOString().replace(/[:.]/g, '-')}.jpg`;
+        await processSinglePhoto(el.cameraVideo, name);
+        await verifyEvidenceChain();
+        renderLatestResultCard();
+        renderKPIs();
+        renderMachineStateUI();
+        renderMachineDNA();
+        renderCharts();
+        renderBins();
+        renderUnitsTable();
+        renderTimelineAndChain();
+        renderAccuracyPanel();
+        updateHeaderMeta();
+      });
+
+      // Result View Mode Tabs (Annotated | Side-by-Side | Diff Map)
+      el.resultViewTabs.querySelectorAll('.view-tab').forEach((tab) => {
+        tab.addEventListener('click', () => {
+          appState.resultViewMode = tab.dataset.view;
+          el.resultViewTabs.querySelectorAll('.view-tab').forEach((t) => {
+            t.classList.toggle('active', t === tab);
+          });
+          renderResultCanvas();
+        });
+      });
+
+      // Promote current product photo to Golden Reference
+      el.btnPromoteRef.addEventListener('click', async () => {
+        const ctxData = appState.latestUnitContext;
+        if (!ctxData) return;
+        const targetPart = el.promoteRefPart.value || 'product';
+        if (!appState.parts.includes(targetPart)) appState.parts.push(targetPart);
+        appState.references[targetPart] = {
+          part: targetPart,
+          filename: ctxData.unit.file,
+          gray640: ctxData.decoded.gray640,
+          vec160: ctxData.decoded.vec160,
+          mean160: ctxData.decoded.mean160,
+          std160: ctxData.decoded.std160,
+          thumbUrl: ctxData.unit.thumbUrl
+        };
+        addTimelineEvent('Reference Registered', `${targetPart} promoted from ${ctxData.unit.file}`, 'info');
+        ctxData.unit.part = targetPart;
+        ctxData.refObj = appState.references[targetPart];
+        ctxData.unit.inspectionMode = 'golden_reference';
+        renderReferenceLibrary();
+        reEvaluateLatestOnSettingChange();
+        renderTimelineAndChain();
+      });
+
+      // Live Vision Settings Sliders & Overlay Toggle
+      function reEvaluateLatestOnSettingChange() {
+        const ctxData = appState.latestUnitContext;
+        if (!ctxData) return;
+        let v;
+        if (ctxData.refObj) {
+          v = compare(ctxData.refObj, ctxData.decoded, ctxData.align || null);
+        } else if (appState.references[ctxData.unit.part]) {
+          ctxData.refObj = appState.references[ctxData.unit.part];
+          v = compare(ctxData.refObj, ctxData.decoded);
+          ctxData.align = v.align;
+          ctxData.unit.inspectionMode = 'golden_reference';
+        } else {
+          v = inspectSinglePhotoFallback(ctxData.decoded);
+          ctxData.localBgGray = v.localBgGray;
+        }
+        ctxData.mask = v.maskCopy;
+        ctxData.biggestBox = v.biggestBox;
+        ctxData.unit.isDefect = v.isDefect;
+        ctxData.unit.verdict = v.isDefect ? 'DEFECT' : 'GOOD';
+        ctxData.unit.biggestBlobPx = v.biggestBlobPx;
+        ctxData.unit.changedFraction = Number(v.changedFraction.toFixed(5));
+        ctxData.unit.probability = Number(v.probability.toFixed(3));
+        ctxData.unit.likelyDefectType = v.likelyDefectType;
+        renderLatestResultCard();
+      }
+
+      el.sliderDiff.addEventListener('input', () => {
+        SETTINGS.DIFF_LEVEL = Number(el.sliderDiff.value);
+        el.valDiff.textContent = SETTINGS.DIFF_LEVEL;
+        reEvaluateLatestOnSettingChange();
+      });
+      el.sliderBlob.addEventListener('input', () => {
+        SETTINGS.MIN_BLOB = Number(el.sliderBlob.value);
+        el.valBlob.textContent = SETTINGS.MIN_BLOB;
+        reEvaluateLatestOnSettingChange();
+      });
+      el.sliderMargin.addEventListener('input', () => {
+        const pct = Number(el.sliderMargin.value);
+        SETTINGS.MARGIN = pct / 100;
+        el.valMargin.textContent = `${pct}%`;
+        reEvaluateLatestOnSettingChange();
+      });
+      el.toggleOverlay.addEventListener('change', renderResultCanvas);
+
+      // Machine Controls: START, Hold 3s Approve, E-Stop, Fault Buttons, Condition Slider
+      el.btnStartLine.addEventListener('click', async () => {
+        if (appState.machineState !== 'LOCKED') return;
+        await enqueueEvidence('machine_start', { operator: 'operator_button' });
+        await setMachineState(appState.dnaMean ? 'RUNNING' : 'LEARNING', 'START button pressed');
+        await verifyEvidenceChain();
+        renderMachineStateUI();
+        renderTimelineAndChain();
+      });
+
+      // Hold 3s Restart Approval
+      let holdTimer = null;
+      let holdStart = 0;
+      const startHold = () => {
+        if (el.btnHoldApprove.disabled || holdTimer) return;
+        holdStart = performance.now();
+        holdTimer = setInterval(async () => {
+          const elapsed = performance.now() - holdStart;
+          const pct = Math.min(100, (elapsed / SETTINGS.HOLD_RESTART_MS) * 100);
+          el.holdProgress.style.width = `${pct}%`;
+          const rem = Math.max(0, (SETTINGS.HOLD_RESTART_MS - elapsed) / 1000).toFixed(1);
+          el.holdLabel.textContent = elapsed >= SETTINGS.HOLD_RESTART_MS ? 'Approved!' : `Holding... ${rem}s`;
+          if (elapsed >= SETTINGS.HOLD_RESTART_MS) {
+            clearInterval(holdTimer);
+            holdTimer = null;
+            el.holdProgress.style.width = '0%';
+            el.holdLabel.textContent = 'Hold 3 s to approve restart';
+            await closeExposureWindow('supervisor_3s_hold');
+            appState.trialRemaining = SETTINGS.TRIAL_UNITS;
+            await enqueueEvidence('controlled_restart', { supervisor: '3s_hold', trial_units: SETTINGS.TRIAL_UNITS });
+            await setMachineState('TRIAL', `supervisor approved 3 s hold (${SETTINGS.TRIAL_UNITS} clean trial units required)`);
+            await verifyEvidenceChain();
+            renderMachineStateUI();
+            renderKPIs();
+            renderTimelineAndChain();
+          }
+        }, 40);
+      };
+      const cancelHold = () => {
+        if (holdTimer) {
+          clearInterval(holdTimer);
+          holdTimer = null;
+        }
+        el.holdProgress.style.width = '0%';
+        el.holdLabel.textContent = 'Hold 3 s to approve restart';
+      };
+      el.btnHoldApprove.addEventListener('mousedown', startHold);
+      el.btnHoldApprove.addEventListener('touchstart', (e) => { e.preventDefault(); startHold(); });
+      window.addEventListener('mouseup', cancelHold);
+      window.addEventListener('touchend', cancelHold);
+
+      el.btnEstop.addEventListener('click', async () => {
+        appState.estopActive = !appState.estopActive;
+        if (appState.estopActive) {
+          await tripFault({}, 'E-stop pressed');
+        } else {
+          addTimelineEvent('E-Stop Released', 'Transitioning to RECOVERY monitoring', 'info');
+          if (appState.machineState === 'FAULT') {
+            appState.recoveryCleanCount = 0;
+            await setMachineState('RECOVERY', 'E-stop released');
+          }
+        }
+        await verifyEvidenceChain();
+        renderMachineStateUI();
+        renderTimelineAndChain();
+      });
+
+      document.querySelectorAll('.fault-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const f = btn.dataset.fault;
+          if (appState.activeFaults.has(f)) appState.activeFaults.delete(f);
+          else appState.activeFaults.add(f);
+          renderMachineStateUI();
+        });
+      });
+
+      el.btnClearFault.addEventListener('click', () => {
+        appState.activeFaults.clear();
+        appState.conditionLevel = 0;
+        el.conditionSlider.value = '0';
+        el.conditionVal.textContent = '0 (Normal)';
+        renderMachineStateUI();
+      });
+
+      el.conditionSlider.addEventListener('input', () => {
+        const v = Number(el.conditionSlider.value);
+        appState.conditionLevel = v;
+        const label = v >= 70 ? 'Severe' : v >= 40 ? 'Elevated' : v > 0 ? 'Mild' : 'Normal';
+        el.conditionVal.textContent = `${v} (${label})`;
+      });
+
+      // Units table filters
+      el.filterUnits.addEventListener('change', renderUnitsTable);
+      el.searchUnits.addEventListener('input', renderUnitsTable);
+
+      // Evidence Chain Buttons
+      el.btnVerifyChain.addEventListener('click', async () => {
+        const res = await verifyEvidenceChain();
+        addTimelineEvent(
+          'Chain Verification Run',
+          res.valid ? `All ${appState.evidenceChain.length} SHA-256 records verified intact.` : `BROKEN at block #${res.brokenIndex + 1}!`,
+          res.valid ? 'ok' : 'danger'
+        );
+        renderTimelineAndChain();
+      });
+
+      el.btnTamperChain.addEventListener('click', async () => {
+        await appState.logQueue;
+        if (appState.evidenceChain.length === 0) return;
+        if (appState.tamperBackup) return; // already tampered
+        // Pick a unit record if available, otherwise last record
+        let idx = appState.evidenceChain.findIndex((r) => r.type === 'unit');
+        if (idx === -1) idx = appState.evidenceChain.length - 1;
+        const original = JSON.parse(JSON.stringify(appState.evidenceChain[idx]));
+        appState.tamperBackup = { index: idx, original };
+
+        // Alter data without recomputing hash
+        if (appState.evidenceChain[idx].data.decision) {
+          appState.evidenceChain[idx].data.decision =
+            appState.evidenceChain[idx].data.decision === 'PASS' ? 'TAMPERED_QUARANTINE' : 'TAMPERED_PASS';
+        } else {
+          appState.evidenceChain[idx].data.tampered = true;
+        }
+        await verifyEvidenceChain();
+        addTimelineEvent('Tamper Demo Triggered', `Altered block #${idx + 1} payload without updating hash.`, 'danger');
+        renderTimelineAndChain();
+      });
+
+      el.btnRepairChain.addEventListener('click', async () => {
+        if (!appState.tamperBackup) {
+          await verifyEvidenceChain();
+          renderTimelineAndChain();
+          return;
+        }
+        const { index, original } = appState.tamperBackup;
+        appState.evidenceChain[index] = original;
+        appState.tamperBackup = null;
+        await verifyEvidenceChain();
+        addTimelineEvent('Tamper Demo Repaired', `Restored block #${index + 1} original payload; SHA-256 chain valid.`, 'ok');
+        renderTimelineAndChain();
+      });
+
+      // Exports & Print & Reset
+      function triggerDownload(filename, content, mime) {
+        const blob = new Blob([content], { type: mime });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      }
+
+      el.btnExportCsv.addEventListener('click', () => {
+        const header = 'unit_id,time,file,part,verdict,defect_prob,biggest_blob_px,likely_defect_type,vibration_g,temperature_c,current_a,sound_db,max_z,exposed,retro_exposed,risk,decision,reason,hash\n';
+        const rows = appState.units.map((u) => [
+          u.unitId,
+          new Date(u.time).toISOString(),
+          `"${u.file.replace(/"/g, '""')}"`,
+          u.part,
+          u.verdict,
+          u.probability,
+          u.biggestBlobPx,
+          `"${u.likelyDefectType}"`,
+          u.sensors.vibration,
+          u.sensors.temperature,
+          u.sensors.current,
+          u.sensors.sound,
+          u.maxZ,
+          u.exposed,
+          u.retroExposed,
+          u.risk,
+          u.decision,
+          `"${u.reason.replace(/"/g, '""')}"`,
+          u.hash
+        ].join(',')).join('\n');
+        triggerDownload(`edgeforge_units_${Date.now()}.csv`, header + rows, 'text/csv');
+      });
+
+      el.btnExportJson.addEventListener('click', async () => {
+        const res = await verifyEvidenceChain();
+        const payload = {
+          machine_id: SETTINGS.MACHINE_ID,
+          exported_at: new Date().toISOString(),
+          chain_valid: res.valid,
+          baseline: appState.dnaMean ? { mean: appState.dnaMean, std: appState.dnaStd } : null,
+          records: appState.evidenceChain
+        };
+        triggerDownload(`edgeforge_evidence_${Date.now()}.json`, JSON.stringify(payload, null, 2), 'application/json');
+      });
+
+      el.btnPrintReport.addEventListener('click', () => window.print());
+
+      el.btnResetAll.addEventListener('click', () => {
+        if (appState.faultRecoveryTimer) clearTimeout(appState.faultRecoveryTimer);
+        appState.machineState = 'LOCKED';
+        appState.estopActive = false;
+        appState.activeFaults.clear();
+        appState.conditionLevel = 0;
+        el.conditionSlider.value = '0';
+        el.conditionVal.textContent = '0 (Normal)';
+        appState.learningSamples = { vibration: [], temperature: [], current: [], sound: [] };
+        appState.dnaMean = null;
+        appState.dnaStd = null;
+        appState.recoveryCleanCount = 0;
+        appState.trialRemaining = 0;
+        appState.exposureWindow = null;
+        appState.exposureWindowsCount = 0;
+        appState.units = [];
+        appState.unitCounter = 0;
+        appState.passCount = 0;
+        appState.quarantineCount = 0;
+        appState.defectCount = 0;
+        appState.sensorHistory = { vibration: [], temperature: [], current: [], sound: [] };
+        appState.timeline = [];
+        appState.latestUnitContext = null;
+        appState.evidenceChain = [];
+        appState.chainValid = true;
+        appState.brokenIndex = -1;
+        appState.tamperBackup = null;
+        appState.logQueue = Promise.resolve();
+
+        el.chainChip.className = 'chip chip-neutral';
+        el.chainChip.textContent = 'CHAIN: EMPTY';
+        renderMachineStateUI();
+        renderLatestResultCard();
+        renderKPIs();
+        renderMachineDNA();
+        renderCharts();
+        renderBins();
+        renderUnitsTable();
+        renderTimelineAndChain();
+        renderAccuracyPanel();
+        updateHeaderMeta();
+      });
+
+      // Modal Close
+      el.btnCloseModal.addEventListener('click', () => el.unitModal.classList.remove('open'));
+      el.unitModal.addEventListener('click', (e) => {
+        if (e.target === el.unitModal) el.unitModal.classList.remove('open');
+      });
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') el.unitModal.classList.remove('open');
+      });
+
+      // Initial empty render
+      renderReferenceLibrary();
+      renderMachineStateUI();
+      renderLatestResultCard();
+      renderKPIs();
+      renderMachineDNA();
+      renderCharts();
+      renderBins();
+      renderUnitsTable();
+      renderTimelineAndChain();
+      renderAccuracyPanel();
+    })();
+  </script>
+</body>
+</html>

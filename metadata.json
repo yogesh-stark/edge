@@ -1,0 +1,6 @@
+{
+  "name": "EdgeForge AI v2 - Software Prototype",
+  "description": "Offline-capable software prototype of the EdgeForge AI v2 conveyor inspection system, combining reference-based vision defect detection, simulated Machine DNA sensor drift, exposure windows, risk scoring, and a SHA-256 tamper-evident evidence log.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
